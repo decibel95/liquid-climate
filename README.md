@@ -54,7 +54,7 @@ Missing something? Feature requests and ideas are welcome: [open an issue](https
 | Project | What it is |
 | --- | --- |
 | **Liquid Climate** (this repo) | Glass cards for climate, water heater and humidifier entities (Home Assistant, HACS) |
-| [Liquid Home](https://github.com/decibel95/liquid-home) | Glass cards for lights, covers and fans; media player next (Home Assistant, HACS) |
+| [Liquid Home](https://github.com/decibel95/liquid-home) | Glass cards for lights, covers, fans and media players (Home Assistant, HACS) |
 | [liquid-core](https://github.com/decibel95/liquid-core) | Shared design library behind the Liquid cards (npm) |
 
 ## License
