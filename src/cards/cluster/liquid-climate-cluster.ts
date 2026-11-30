@@ -744,7 +744,11 @@ export class LiquidClimateCluster extends LitElement {
         border-radius: 12px;
         transition: background-color 0.3s ease;
       }
-      .who:hover,
+      @media (hover: hover) {
+        .who:hover {
+          background: var(--lc-btn);
+        }
+      }
       .who:focus-visible {
         background: var(--lc-btn);
       }

@@ -22,6 +22,10 @@ function fontCss(): string {
   return text;
 }
 
+// The exact block core 0.6.0 added to glassTokens (comment line, :host rule, whitespace).
+export const TAP_BLOCK =
+  '\n  /* No square tap flash over rounded controls on touch (Android WebView paints one by default). It inherits. */\n  :host {\n    -webkit-tap-highlight-color: transparent;\n  }';
+
 export function parityValues() {
   return {
     GLASS,
@@ -33,7 +37,8 @@ export function parityValues() {
     TINT: LC_TINT,
     LIGHT_TONES: Object.fromEntries(TONE_PROBES.map((c) => [c, { dark: tone(c, 'dark'), light: tone(c, 'light') }])),
     ICONS: Object.fromEntries(LC_ICON_KEYS.map((k) => [k, ICONS[k]])),
-    glassTokensCssText: glassTokens.cssText,
+    // Core 0.6.0 added the tap-highlight reset on :host (asserted in touch.test.ts); the rest must stay the 0.12.0 text.
+    glassTokensCssText: glassTokens.cssText.split(TAP_BLOCK).join(''),
     ensureLiquidFontCss: fontCss(),
   };
 }

@@ -3,9 +3,21 @@
 All notable changes to Liquid Climate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- #region entries -->
-## 0.13.1
+## 0.13.2
 
 The current version.
+
+### Fixed
+- No more square box flashing when you tap a card on Android.
+- The close button of the dial sheet now presses in when you tap it, like the other buttons.
+- The hover shade on a room in the cluster and on menu rows no longer sticks after a tap on a touch screen.
+- Pressing the mouse on the dial sheet and letting go on the dimmed background (or the other way round) no longer closes the sheet. A plain click or tap on the background still does.
+- Opening the dial again right after closing it no longer shows an empty sheet.
+
+### Changed
+- The shared Liquid design library (liquid-core) is updated to 0.6.0. After updating, reload the Home Assistant page in your browser. In the Home Assistant phone app, close the app fully and open it again, or clear its frontend cache in the app settings.
+
+## 0.13.1
 
 ### Changed
 - The README now links to the other Liquid projects (Liquid Home and the liquid-core design library), shows what is on the roadmap, and invites feature requests. Nothing in the cards changes.

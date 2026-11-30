@@ -413,10 +413,37 @@ describe('tile sheet', () => {
     s = await open(tile);
     (s.dialog.querySelector('.frame') as HTMLElement).click();
     expect(s.dialog.hasAttribute('open')).toBe(true);
+    // Core 0.6.0: only a press that starts and ends on the backdrop closes it, so a bare click() does not.
+    s.dialog.click();
+    expect(s.dialog.hasAttribute('open')).toBe(true);
+    s.dialog.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    s.dialog.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
     s.dialog.click();
     await s.sheet.updateComplete;
     expect(s.dialog.hasAttribute('open')).toBe(false);
     expect(tile.shadowRoot!.activeElement).toBe(s.body);
+  });
+
+  it('stays open when a press and its release land on the content and the backdrop (either way)', async () => {
+    const { tile } = setup();
+    await tile.updateComplete;
+    const ev = (t: string) => new PointerEvent(t, { bubbles: true, composed: true });
+    let s = await open(tile);
+    const frame = s.dialog.querySelector('.frame') as HTMLElement;
+    frame.dispatchEvent(ev('pointerdown'));
+    s.dialog.dispatchEvent(ev('pointerup'));
+    s.dialog.click();
+    await s.sheet.updateComplete;
+    expect(s.dialog.hasAttribute('open')).toBe(true);
+    s.dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await s.sheet.updateComplete;
+
+    s = await open(tile);
+    s.dialog.dispatchEvent(ev('pointerdown'));
+    (s.dialog.querySelector('.frame') as HTMLElement).dispatchEvent(ev('pointerup'));
+    s.dialog.click();
+    await s.sheet.updateComplete;
+    expect(s.dialog.hasAttribute('open')).toBe(true);
   });
 
   it('shares one write queue with the dial in its sheet: one coalesced write, in order', async () => {

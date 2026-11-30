@@ -427,8 +427,10 @@ export const menuStyles = css`
     text-align: left;
     cursor: pointer;
   }
-  .mitem:hover:not([aria-disabled='true']) {
-    background: var(--lc-menu-hover);
+  @media (hover: hover) {
+    .mitem:hover:not([aria-disabled='true']) {
+      background: var(--lc-menu-hover);
+    }
   }
   .mitem[aria-disabled='true'] {
     cursor: default;
