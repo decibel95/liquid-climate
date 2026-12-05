@@ -392,7 +392,7 @@ describe('tile, badge and cluster editors: History button switch', () => {
   const entityHint = 'Opens the history page of this entity';
   const cases: [string, Record<string, unknown>, string, string][] = [
     ['liquid-climate-tile-editor', { type: 'custom:liquid-climate-tile', entity: K }, 'Write delay', entityHint],
-    ['liquid-climate-badge-editor', { type: 'custom:liquid-climate-badge', entity: K }, 'Look', entityHint],
+    ['liquid-climate-badge-editor', { type: 'custom:liquid-climate-badge', entity: K }, 'Sensors', entityHint],
     ['liquid-climate-cluster-editor', { type: 'custom:liquid-climate-cluster', entities: [K] }, 'Write delay', 'Opens the history page of the entity of the room you open'],
   ];
 

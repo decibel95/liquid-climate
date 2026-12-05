@@ -118,7 +118,7 @@ export class LiquidClimateCluster extends LitElement {
       this._leases.set(entity, lease);
     }
     const w = lease.get(entity);
-    if (this.hass && !w.hass) w.hass = this.hass;
+    if (this.hass && !w.hass) w.adopt(this.hass);
     return w;
   }
 

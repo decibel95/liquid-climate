@@ -41,7 +41,7 @@ function hassFor(language: string, tweak?: (f: Fixture) => void, unit = '°C'): 
   const hass = makeHass(f, unit);
   hass.areas = structuredClone(AREAS);
   hass.floors = structuredClone(FLOORS);
-  hass.user = { is_admin: true };
+  hass.user = { id: 'demo-user', is_admin: true };
   hass.language = language;
   hass.locale = { language, number_format: 'language' };
   // Like the dev harness: Home Assistant knows no key, so our own strings show.

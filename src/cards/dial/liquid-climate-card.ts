@@ -97,7 +97,7 @@ export class LiquidClimateCard extends LitElement {
     const w = this._lease.get(this._config?.entity ?? '');
     w.delay = this._config?.write_delay ?? 1.5;
     w.hold = this._config?.write_hold ?? 10;
-    if (this.hass && !w.hass) w.hass = this.hass;
+    if (this.hass && !w.hass) w.adopt(this.hass);
     return w;
   }
 

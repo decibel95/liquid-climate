@@ -4,12 +4,15 @@ import {
   clusterSource,
   compactRoom,
   normalizeClusterConfig,
+  parseSensor,
+  withSensorEntity,
   roomDialConfig,
   pruneClusterConfig,
   type ClusterConfig,
   type ClusterRoom,
   type ClusterSource,
   type LiquidClimateConfig,
+  type SensorSetting,
 } from '../config';
 import { migrateConfig } from '../migrate';
 import { getDeviceFamily } from '../detect/family';
@@ -17,8 +20,9 @@ import { fetchRegistry } from '../detect/registry';
 import { materializeConfig } from '../detect/materialize';
 import { detectSensors, type RegistryInfo } from '../detect/roles';
 import { clusterGroups, defaultClusterTitle, type RoomRef } from '../cards/cluster/grouping';
-import { LiquidClimateCardEditor } from './liquid-climate-card-editor';
+import { LiquidClimateCardEditor, type ControlCaps, type ControlsWrite, type RegistryLookup, type SensorRole, type SensorWrite } from './liquid-climate-card-editor';
 import { DOMAINS, SENSOR_LISTS, currentSensor, domainOf, type Domain } from '../domain';
+import { MODES, modeLabel } from '../ui/modes';
 
 const DOMAIN_LABELS: Record<Domain, string> = {
   climate: 'editor.domainClimate',
@@ -27,6 +31,21 @@ const DOMAIN_LABELS: Record<Domain, string> = {
 };
 
 const PAUSE_DOMAINS = ['binary_sensor.', 'input_boolean.', 'switch.'];
+
+/** The label of each sensor role, for the per-room summaries. */
+const ROLE_LABELS: Record<SensorRole, string> = {
+  humidity: 'editor.sensorHumidity',
+  outdoor: 'editor.sensorOutdoor',
+  energy: 'editor.sensorEnergy',
+  cloud_limit: 'editor.sensorCloud',
+  health: 'editor.sensorHealth',
+  battery: 'editor.sensorBattery',
+  valve: 'editor.sensorValve',
+  window: 'editor.sensorWindow',
+};
+
+/** Whether a room's capabilities include a control: a non-empty list of values. */
+const TOGGLE_LISTS: Record<string, keyof ControlCaps> = { fan: 'fanModes', swing: 'swingModes', swing_horizontal: 'swingHModes', presets: 'presetModes' };
 type RoomField = 'name' | 'temperature_sensor' | 'pause_entity';
 
 interface Row {
@@ -45,9 +64,17 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
   @state() private _open: string | null = null;
   private _detected = new Set<string>();
   private _detecting = false;
+  /** Registry details fetched for the rooms' devices (admin only), merged over every fetch. */
+  @state() private _roomInfo?: RegistryInfo;
+  /** Per room, the roles `_applyDetected` wrote, so the editor can say so. */
+  @state() private _found = new Map<string, SensorRole[]>();
+  /** The room whose sensors are open in Sensors per room. */
+  @state() private _sensorsOpen: string | null = null;
 
   override setConfig(raw: Record<string, unknown>): void {
-    this._config = normalizeClusterConfig(migrateConfig(raw ?? {})) as unknown as LiquidClimateConfig;
+    const migrated = migrateConfig(raw ?? {});
+    this._config = normalizeClusterConfig(migrated) as unknown as LiquidClimateConfig;
+    this._keepUnknown(migrated, this._config);
   }
 
   protected override willUpdate(): void {
@@ -63,6 +90,7 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
     const family = ids.flatMap((id) => getDeviceFamily(this.hass, id).entities.map((e) => e.entity_id));
     void fetchRegistry(this.hass, [...new Set(family)]).then((info) => {
       this._detecting = false;
+      if (Object.keys(info).length) this._roomInfo = { ...this._roomInfo, ...info };
       this._applyDetected(ids, info);
     });
   }
@@ -88,6 +116,9 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
       if (Object.keys(diff).length) found.set(id, diff);
     }
     if (!found.size) return;
+    const shown = new Map(this._found);
+    for (const [entity, diff] of found) shown.set(entity, Object.keys(diff) as SensorRole[]);
+    this._found = shown;
     const merge = (r: ClusterRoom): ClusterRoom => {
       const diff = found.get(r.entity);
       return diff ? { ...r, sensors: { ...diff, ...(r.sensors ?? {}) } } : r;
@@ -114,6 +145,9 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
   protected override _registryInfo(): undefined {
     return undefined;
   }
+
+  /** The registry lookup of a room: the details fetched for the rooms, once the room's device was fetched. */
+  private _roomRegistry: RegistryLookup = (entity) => (this._detected.has(entity) ? this._roomInfo : undefined);
 
   /** Segmented choice where an option can be disabled. */
   protected override _seg<T>(label: string, opts: [T, string, boolean?][], current: T, pick: (v: T) => void, help?: unknown) {
@@ -145,8 +179,7 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
     if (!this._config) return;
     const next = typeof patch === 'function' ? patch(this._config) : { ...this._config, ...patch };
     this._config = next;
-    const config = pruneClusterConfig(next as unknown as ClusterConfig);
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+    this._dispatch(pruneClusterConfig(next as unknown as ClusterConfig));
   }
 
   private _set(patch: Partial<ClusterConfig> | ((c: ClusterConfig) => ClusterConfig)) {
@@ -238,6 +271,162 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
       const rooms = has ? c.rooms.map((r) => (r.entity === entity ? apply(r) : r)) : [...c.rooms, apply({ entity })];
       return { ...c, rooms };
     });
+  }
+
+  /** Sets one sensor role of a room; undefined drops the room's own setting, so it uses the cluster's. */
+  private _patchRoomSensor(entity: string, role: SensorRole, value: SensorSetting | undefined) {
+    const apply = (r: ClusterRoom): ClusterRoom => {
+      const sensors: Record<string, unknown> = { ...(r.sensors ?? {}) };
+      if (value === undefined) delete sensors[role];
+      else sensors[role] = value;
+      const next = { ...r, sensors: sensors as ClusterRoom['sensors'] };
+      if (!Object.keys(sensors).length) delete next.sensors;
+      return next;
+    };
+    this._set((c) => {
+      if (clusterSource(c) === 'list') return { ...c, entities: c.entities.map((r) => (r.entity === entity ? apply(r) : r)) };
+      const has = c.rooms.some((r) => r.entity === entity);
+      const rooms = has ? c.rooms.map((r) => (r.entity === entity ? apply(r) : r)) : [...c.rooms, apply({ entity })];
+      return { ...c, rooms };
+    });
+  }
+
+  // ---- Controls and sensors for all rooms ------------------------------
+
+  /** The climate rooms shown, with what each supports. */
+  private _roomCaps(cfg: ClusterConfig): ControlCaps[] {
+    return this._allRefs(cfg)
+      .filter((r) => domainOf(r.room.entity) === 'climate')
+      .map((r) => this._capsOf(r.room.entity, roomDialConfig(cfg, r.room)))
+      .filter((c): c is ControlCaps => !!c);
+  }
+
+  /** Modes and toggles for all rooms: the union of the rooms' support, with "n of m rooms" where not every room has it. */
+  private _clusterControls(cfg: ClusterConfig) {
+    const all = this._roomCaps(cfg);
+    if (!all.length) return nothing;
+    const union = (key: keyof ControlCaps) => [...new Set(all.flatMap((c) => c[key]))];
+    const caps: ControlCaps = {
+      modes: union('modes'),
+      fanModes: union('fanModes'),
+      swingModes: union('swingModes'),
+      swingHModes: union('swingHModes'),
+      presetModes: union('presetModes'),
+    };
+    const total = all.length;
+    const note = (item: string) => {
+      const list = TOGGLE_LISTS[item];
+      const n = all.filter((c) => (list ? c[list].length > 0 : c.modes.includes(item))).length;
+      if (!n || n === total) return undefined;
+      return list ? this._t('editor.clusterRooms', { n, total }) : this._t('editor.clusterModeRooms', { mode: modeLabel(this.hass, item), n, total });
+    };
+    const order = MODES.map((m) => m.id);
+    const rank = (m: string) => (order.includes(m) ? order.indexOf(m) : order.length);
+    // The section writes only modes some room offers; modes set in YAML that no room offers stay.
+    const write: ControlsWrite = (patch) =>
+      this._set((c) => {
+        const kept = c.controls.modes.filter((m) => !caps.modes.includes(m));
+        const modes = patch.modes ? [...new Set([...patch.modes, ...kept])].sort((a, b) => rank(a) - rank(b)) : c.controls.modes;
+        return { ...c, controls: { ...c.controls, ...patch, modes } };
+      });
+    return html`<div class="group">
+      ${this._head('controls', 'editor.clusterControls')}
+      ${this._modesToggles(caps, cfg.controls, write, note)}
+    </div>`;
+  }
+
+  /** The outdoor sensor for all rooms, and the rooms whose own outdoor sensor wins over it. */
+  private _clusterOutdoor(cfg: ClusterConfig) {
+    const setting = cfg.sensors.outdoor;
+    const own = parseSensor(setting);
+    // With auto the room overrides are what makes a room's own outdoor sensor work, so they are not listed.
+    const overrides = setting === 'auto' ? [] : this._allRefs(cfg).filter((r) => r.room.sensors?.outdoor !== undefined);
+    const label = this._t('editor.clusterOutdoor');
+    const c0 = cfg;
+    return html`<div class="field">
+      ${this._head('outdoor', 'editor.clusterOutdoor')}
+      <div class="change">
+        <input
+          type="text"
+          list="lc-outdoor-ids"
+          .value=${own.mode === 'set' && own.ids.length === 1 ? own.ids[0] : ''}
+          placeholder=${setting === false ? this._t('option.off') : this._t('editor.entityPlaceholder')}
+          aria-label=${label}
+          @change=${(e: Event) => {
+            const v = (e.target as HTMLInputElement).value.trim();
+            // An empty input does not turn an outdoor sensor that is off back on.
+            if (!v && c0.sensors.outdoor === false) return;
+            this._set((c) => ({ ...c, sensors: { ...c.sensors, outdoor: withSensorEntity(c.sensors.outdoor, v) } }));
+          }}
+        />
+      </div>
+      <datalist id="lc-outdoor-ids">${Object.keys(this.hass.states)
+        .filter((id) => id.startsWith('sensor.'))
+        .map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${overrides.length
+        ? html`<div class="group"><span class="hint">${this._t('editor.clusterOutdoorOverrides')}</span>
+            ${overrides.map((r) => {
+              const value = r.room.sensors!.outdoor!;
+              const parsed = parseSensor(value);
+              const detail = value === false ? this._t('option.off') : parsed.mode === 'set' ? parsed.ids.join(', ') : this._t('option.auto');
+              return html`<div class="row">
+                <div class="grow">
+                  <span class="name">${r.name}</span>
+                  <span class="hint">${detail}</span>
+                </div>
+                <button
+                  class="ghost small"
+                  aria-label=${this._t('editor.clusterClearRoom', { name: r.name })}
+                  @click=${() => this._patchRoomSensor(r.room.entity, 'outdoor', undefined)}
+                >
+                  ${this._t('editor.clusterClear')}
+                </button>
+              </div>`;
+            })}</div>`
+        : nothing}
+    </div>`;
+  }
+
+  /** Sensors per room: each shown room with a summary of its own settings, and its Sensors section on Change. */
+  private _roomSensors(cfg: ClusterConfig) {
+    const refs = this._allRefs(cfg);
+    if (!refs.length) return nothing;
+    const roles = (list: string[]) => list.map((k) => this._t(ROLE_LABELS[k as SensorRole])).join(', ');
+    return html`<div class="field">
+      ${this._head('sensors', 'editor.clusterRoomSensors')}
+      ${refs.map((ref) => {
+        const id = ref.room.entity;
+        const own = ref.room.sensors ?? {};
+        const found = this._found.get(id);
+        const open = this._sensorsOpen === id;
+        const panel = `lc-room-sensors-${id.replace(/\W/g, '-')}`;
+        const write: SensorWrite = (role, value) => this._patchRoomSensor(id, role, value as SensorSetting | undefined);
+        return html`<div class="group">
+          <div class="row">
+            <div class="grow">
+              <span class="name">${ref.name}</span>
+              <span class="hint">${Object.keys(own).length ? this._t('editor.clusterRoomOwn', { roles: roles(Object.keys(own)) }) : this._t('editor.clusterRoomInherits')}</span>
+              ${found?.length ? html`<span class="hint">${this._t('editor.clusterDetected', { roles: roles(found) })}</span>` : nothing}
+            </div>
+            <button
+              class="ghost small"
+              aria-label=${this._t('editor.clusterRoomChange', { name: ref.name })}
+              aria-controls=${panel}
+              aria-expanded=${open ? 'true' : 'false'}
+              @click=${() => (this._sensorsOpen = open ? null : id)}
+            >
+              ${this._t('editor.change')}
+            </button>
+          </div>
+          ${open
+            ? html`<div class="override" id=${panel}>
+                ${this._sensors({ room: id, entity: id, sensors: roomDialConfig(cfg, ref.room).sensors, own }, write, this._roomRegistry)}
+              </div>`
+            : nothing}
+        </div>`;
+      })}
+      <span class="hint">${this._t('editor.clusterRoomSensorsHint')}</span>
+    </div>`;
   }
 
   private _roomRow(cfg: ClusterConfig, row: Row, index: number, list: boolean) {
@@ -399,11 +588,14 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
           <datalist id=${SENSOR_LISTS.humidity.list}>${humiditySensors.map((id) => html`<option value=${id}></option>`)}</datalist>
           <datalist id="lc-pause_entity">${pauseIds.map((id) => html`<option value=${id}></option>`)}</datalist>
         </div>
+        ${this._clusterOutdoor(cfg)}
+        ${this._roomSensors(cfg)}
+        <span class="hint">${this._t('editor.yamlHint')}</span>
+        ${this._clusterControls(cfg)}
         ${this._historySwitch(this._config!, 'editor.historyHintCluster')}
         ${this._writeDelay(this._config!)}
         ${this._head('look', 'editor.tabLook')}
         ${this._look(this._config!)}
-        <span class="hint">${this._t('editor.yamlHint')}</span>
       </div>
       ${this._footer()}
     `;

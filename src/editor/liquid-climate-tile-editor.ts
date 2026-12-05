@@ -1,6 +1,7 @@
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { defaultConfig, normalizeTileConfig, type LiquidClimateConfig, type TapAction, type TileConfig } from '../config';
+import { domainOf } from '../domain';
 import { migrateConfig } from '../migrate';
 import { LiquidClimateCardEditor } from './liquid-climate-card-editor';
 
@@ -10,7 +11,9 @@ export class LiquidClimateTileEditor extends LiquidClimateCardEditor {
   protected override _card = 'tile';
 
   override setConfig(raw: Record<string, unknown>): void {
-    this._config = normalizeTileConfig(migrateConfig(raw ?? {}));
+    const migrated = migrateConfig(raw ?? {});
+    this._config = normalizeTileConfig(migrated);
+    this._keepUnknown(migrated, this._config);
   }
 
   protected override _defaults(entity: string): Record<string, unknown> {
@@ -35,11 +38,17 @@ export class LiquidClimateTileEditor extends LiquidClimateCardEditor {
           (v) => this._fire((c) => ({ ...c, tap_action: v }) as LiquidClimateConfig),
           this._help('tap-action', 'editor.tapOnName'),
         )}
+        ${this._head('sensors', 'editor.tabSensors')}
+        <span class="hint">${this._t('editor.tileSensorsHint')}</span>
+        ${this._sensors(this._sensorSource(cfg), this._setSensor, this._registryOf)}
+        ${this._head('controls', 'editor.tabControls')}
+        <span class="hint">${this._t('editor.tileControlsHint')}</span>
+        ${domainOf(cfg.entity) === 'climate' ? this._modesToggles(this._capsOf(cfg.entity, cfg), cfg.controls, this._setControls) : nothing}
         ${this._historySwitch(cfg)}
         ${this._writeDelay(cfg)}
+        ${this._statusRows(cfg)}
         ${this._head('look', 'editor.tabLook')}
         ${this._look(cfg)}
-        <span class="hint">${this._t('editor.tileHint')}</span>
       </div>
       ${this._footer()}
     `;

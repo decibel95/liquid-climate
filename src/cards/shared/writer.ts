@@ -53,6 +53,15 @@ export function powerOnModeOf(stateObj: HassEntity | undefined, last?: string | 
   return powerOnMode(stateObj.attributes.hvac_modes, last);
 }
 
+/** The error each wrapped hass (see ClimateWriter.observe) saw a service call fail with. */
+const failures = new WeakMap<object, unknown>();
+
+/** HA reports a cloud rate limit (Daikin Onecta) as an error message; the card shows its own translated text. */
+function isRateLimit(err: unknown): boolean {
+  const text = err instanceof Error ? err.message : typeof (err as { message?: unknown })?.message === 'string' ? (err as { message: string }).message : '';
+  return /rate[ _-]?limit|too many requests|\b429\b/i.test(text);
+}
+
 /**
  * Debounced, optimistic climate writes for one entity: the write queue, the values already
  * sent but not yet reported back, and the last error. There is one writer per entity id,
@@ -77,7 +86,7 @@ export class ClimateWriter extends EntityWriter<Optimistic, ServiceCall> {
       // A water heater answers turn_on and turn_off with its current operation, which need not be the
       // mode shown while sending ("on", or "off" when it reports standby): any new state is the answer.
       answered: (s, key, from) => domainOf(entityId) === 'water_heater' && key === 'hvac_mode' && s.state !== from,
-      t,
+      t: (hass, key) => t(hass, failures.get(hass) && isRateLimit(failures.get(hass)) ? 'common.rateLimited' : key),
       errorKey: 'common.commandFailed',
       logLabel: 'Liquid Climate',
     });
@@ -127,11 +136,34 @@ export class ClimateWriter extends EntityWriter<Optimistic, ServiceCall> {
     if (target) this.setMode(target);
   }
 
+  /**
+   * Gives the writer a hass before it has seen any change (a card acquiring it). liquid-core shows one fixed
+   * translated text for a failed call, never the error's own text. To tell a rate limit (Daikin Onecta) from any
+   * other failure, the writer keeps a hass whose callService notes the error for the `t` option in the
+   * constructor. Only the writer sees this copy.
+   */
+  adopt(hass: HomeAssistant): void {
+    this.hass = this.wrap(hass);
+  }
+
+  private wrap(hass: HomeAssistant): HomeAssistant {
+    const seen: HomeAssistant = {
+      ...hass,
+      callService: (...args: Parameters<HomeAssistant['callService']>) =>
+        // Started inside a promise, so a synchronous throw is noted too, and core still sees the rejection.
+        Promise.resolve().then(() => hass.callService(...args)).catch((err: unknown) => {
+          failures.set(seen, err);
+          throw err;
+        }),
+    };
+    return seen;
+  }
+
   /** Call when hass changes: remembers the entity's mode and drops values it has caught up with. */
   override observe(hass: HomeAssistant): void {
     const s = hass.states[this.entityId];
     if (s) rememberMode(this.entityId, s.state);
-    super.observe(hass);
+    super.observe(this.wrap(hass));
   }
 
   /** Drops each held value the entity reports exactly, or a water heater's mode it answered in its own way. */

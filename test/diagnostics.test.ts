@@ -374,9 +374,9 @@ describe.each(EDITORS)('$card editor: copy diagnostics', ({ tag, type, card }) =
 
 const ANCHORS: Record<string, string[]> = {
   dial: ['entity', 'sensors', 'controls', 'look', 'status-rows', 'write-delay', 'write-hold'],
-  tile: ['entity', 'tap-action', 'write-delay', 'write-hold', 'look'],
-  badge: ['entity', 'pause', 'tap-action', 'look'],
-  cluster: ['source', 'domains', 'rooms', 'write-delay', 'write-hold', 'look'],
+  tile: ['entity', 'tap-action', 'sensors', 'controls', 'status-rows', 'write-delay', 'write-hold', 'look'],
+  badge: ['entity', 'pause', 'tap-action', 'sensors', 'controls', 'status-rows', 'write-delay', 'write-hold', 'look'],
+  cluster: ['source', 'domains', 'rooms', 'outdoor', 'sensors', 'controls', 'write-delay', 'write-hold', 'look'],
 };
 
 describe.each(EDITORS)('$card editor: help links', ({ tag, type, card }) => {

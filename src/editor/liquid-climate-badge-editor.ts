@@ -1,5 +1,6 @@
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { domainOf } from '../domain';
 import { defaultConfig, normalizeBadgeConfig, type BadgeConfig, type LiquidClimateConfig, type TapAction } from '../config';
 import { migrateConfig } from '../migrate';
 import { LiquidClimateCardEditor } from './liquid-climate-card-editor';
@@ -12,7 +13,9 @@ export class LiquidClimateBadgeEditor extends LiquidClimateCardEditor {
   protected override _card = 'badge';
 
   override setConfig(raw: Record<string, unknown>): void {
-    this._config = normalizeBadgeConfig(migrateConfig(raw ?? {}));
+    const migrated = migrateConfig(raw ?? {});
+    this._config = normalizeBadgeConfig(migrated);
+    this._keepUnknown(migrated, this._config);
   }
 
   protected override _defaults(entity: string): Record<string, unknown> {
@@ -68,6 +71,13 @@ export class LiquidClimateBadgeEditor extends LiquidClimateCardEditor {
           this._help('tap-action', 'editor.tap'),
         )}
         ${this._historySwitch(cfg)}
+        ${this._head('sensors', 'editor.tabSensors')}
+        ${this._sensors(this._sensorSource(cfg), this._setSensor, this._registryOf, ['health', 'window', 'battery'])}
+        ${this._head('controls', 'editor.tabControls')}
+        <span class="hint">${this._t('editor.badgeControlsHint')}</span>
+        ${domainOf(cfg.entity) === 'climate' ? this._modesToggles(this._capsOf(cfg.entity, cfg), cfg.controls, this._setControls) : nothing}
+        ${this._statusRows(cfg)}
+        ${this._writeDelay(cfg)}
         ${this._head('look', 'editor.tabLook')}
         ${this._look(cfg)}
       </div>

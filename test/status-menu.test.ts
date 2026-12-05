@@ -40,7 +40,7 @@ async function mount(
     if (opts.fail) return Promise.reject(new Error('nope'));
     if (opts.hold) return new Promise<void>((r) => (release = r));
   });
-  if (opts.admin) hass.user = { is_admin: true };
+  if (opts.admin) hass.user = { id: 'demo-user', is_admin: true };
   const card = document.createElement('liquid-climate-card') as unknown as AnyEl;
   card.setConfig({ entity: K, status_entities: status, look: { motion: opts.motion ?? 'rich' } });
   card.hass = hass;

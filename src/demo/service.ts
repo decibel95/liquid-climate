@@ -159,7 +159,7 @@ export function createDemo(options: DemoOptions = {}): Demo {
   base.floors = floors;
   base.language = language;
   base.locale = { language, number_format: 'language' };
-  base.user = { is_admin: options.admin ?? true };
+  base.user = { id: 'demo-user', is_admin: options.admin ?? true };
   if (options.dark !== undefined) base.themes = { darkMode: options.dark };
   // The editor reads unique_id and original_name over the websocket; serve them from the fixtures.
   base.callWS = (async (msg: Record<string, unknown>) => {

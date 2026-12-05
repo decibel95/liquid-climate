@@ -85,16 +85,28 @@ A button next to the power button of the dial in the sheet opens Home Assistant'
 
 The switch only has effect when Tap on the name is Open dial (`tap_action: sheet`, the default).
 
+### Sensors {#tile-sensors}
+
+Shows what was found for humidity, outdoor temperature, energy today, cloud call limit and unit health, and battery and valve position when the device has them. **Change** picks another entity and sets a display name, the switch hides a role. Energy today and unit health take a list of sensors, see [Energy and health lists](/cards/dial#dial-sensor-lists). The window contact is for the badge and the cluster. Option: `sensors`, see [Sensors](/sensors).
+
+### Controls {#tile-controls}
+
+Modes (`controls.modes`) and the Fan ring, Vertical swing, Horizontal swing and Presets switches (`controls.fan`, `controls.swing`, `controls.swing_horizontal`, `controls.presets`). They apply to the dial the tile opens. The power button of the tile always picks from the modes the entity supports. Modes and switches show for climate entities only.
+
+### Status rows {#tile-status-rows}
+
+Rows under the dial in the sheet, each with an entity, a name and an icon. Option: `status_entities`, see [Status rows](/status-rows).
+
 ### Write delay {#tile-write-delay}
 
-Seconds to collect presses before sending. Choices: Instant (`0`), 1 s, 1.5 s, 3 s. Option: `write_delay`.
+Seconds to collect presses before sending. Choices: Instant (`0`), 1 s, 1.5 s, 3 s, or type any value from 0 to 10, see [Other values](/cards/dial#dial-custom-seconds). Option: `write_delay`.
 
 ### Show sent value for {#tile-write-hold}
 
-Seconds a sent value stays on screen while the entity has not reported it back, for slow battery devices. Choices: 10 s, 30 s, 60 s. Option: `write_hold`, in seconds up to 3600; `0` means no hold.
+Seconds a sent value stays on screen while the entity has not reported it back, for slow battery devices. Choices: 10 s, 30 s, 60 s, or type any value from 0 to 3600, see [Other values](/cards/dial#dial-custom-seconds). Option: `write_hold`; `0` means no hold.
 
 ### Look {#tile-look}
 
 Glass, mode tint, blur and motion. Options: `look.glass`, `look.tint`, `look.blur`, `look.motion`. Mode tint has no effect on this card, it is passed to the dial sheet. See [Theming](/theming).
 
-The editor notes that dial options in the tile config (sensors, controls, status rows) apply to the dial it opens. Those are set in YAML, see the [dial options](/cards/dial#dial-options).
+Sensors, controls and status rows set in the tile config apply to the dial it opens too.

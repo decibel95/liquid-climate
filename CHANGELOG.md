@@ -3,9 +3,28 @@
 All notable changes to Liquid Climate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- #region entries -->
-## 0.13.2
+## 0.14.0
 
 The current version.
+
+### Added
+- The dial editor has more to set. In Sensors, energy today and unit health take a list of sensors, with Add sensor and Remove. In Controls, the write delay and the time a sent value stays on screen take any number of seconds, not only the presets.
+- The tile editor has Sensors and Controls sections. They also apply to the dial the tile opens.
+- The badge editor has Sensors (health, window and battery first), Controls, and the write delay and sent value time for the dial it opens.
+- The cluster editor sets sensors per room: pick a room, change its sensors, and the other rooms keep using the settings for all rooms.
+
+### Changed
+- The cluster controls for modes, fan, swing and presets now apply to all rooms. The editor says how many of the rooms support each one, for example "Heat: 2 of 3 rooms".
+- The cluster has one outdoor temperature sensor for all rooms. Rooms that set their own are listed, and Clear removes it.
+- Error messages are always shown in your language, including when Home Assistant or a cloud service says the rate limit is reached.
+- The shared Liquid design library (liquid-core) is updated to 0.8.0. After updating, reload the Home Assistant page in your browser. In the Home Assistant phone app, close the app fully and open it again, or clear its frontend cache in the app settings.
+
+### Fixed
+- The energy and health sensor lists are no longer lost when you edit them or switch them off and on again.
+- The fan, swing and presets switches could not be switched back on after switching them off.
+- Settings the visual editor does not show, such as card_mod, visibility or grid_options, are no longer removed when you change the card in the editor.
+
+## 0.13.2
 
 ### Fixed
 - No more square box flashing when you tap a card on Android.

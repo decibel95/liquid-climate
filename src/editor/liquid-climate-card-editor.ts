@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
   cleanActions,
@@ -12,6 +13,7 @@ import {
   withSensorEntity,
   withSensorName,
   type LiquidClimateConfig,
+  type SensorItem,
   type SensorSetting,
 } from '../config';
 import { migrateConfig } from '../migrate';
@@ -21,7 +23,7 @@ import { fetchRegistry } from '../detect/registry';
 import { getDeviceFamily } from '../detect/family';
 import { materializeConfig } from '../detect/materialize';
 import { Memo } from '../detect/cache';
-import { getCapabilities } from '../cards/dial/capabilities';
+import { getCapabilities, type Capabilities } from '../cards/dial/capabilities';
 import { MODES, modeLabel } from '../ui/modes';
 import { formatState } from '../ui/status';
 import { buildDiagnostics, copyText, diagnosticsText } from '../diagnostics';
@@ -55,8 +57,50 @@ const CORE_EDITOR_KEYS: Record<string, string> = {
   'core.editor.reducedMotion': 'editor.reducedMotion',
 };
 
+/** A sensor role of the dial config. */
+export type SensorRole = keyof LiquidClimateConfig['sensors'];
+
+/** Roles that take a list of entity ids; the editor shows them as repeatable id rows. */
+const LIST_ROLES: SensorRole[] = ['energy', 'health'];
+
+/**
+ * Shared editor API (0.14.0). The tile, badge and cluster editors compose these parts; later pieces may
+ * add members, never change the ones below.
+ *
+ * What a Sensors section shows: the card's own entity, or one cluster room.
+ */
+export interface SensorSource {
+  /** Key of the open Change panel and of values remembered while the editor is open: the entity for a card, the room for a cluster. */
+  room: string;
+  /** The entity whose device is searched for sensors. */
+  entity: string;
+  /** The settings as the card resolves them (for a cluster room: the cluster's settings with the room's on top). */
+  sensors: LiquidClimateConfig['sensors'];
+  /**
+   * Only the settings written at this level, for a cluster room (its own overrides, without what it inherits
+   * from the cluster). When present, the off/on memory and the list edits start from these, so an inherited
+   * value is never written back as a room override. The dial, tile and badge leave it undefined.
+   * A role the room does not set itself (inherited) shows the cluster's value; an edit starts from it, so an
+   * inherited list is copied into the room before the change. Switching such a role off and on again calls
+   * `write` with `undefined`: the room goes back to inheriting (the cluster's write drops its override).
+   */
+  own?: Partial<LiquidClimateConfig['sensors']>;
+}
+
+/** Writes one role's setting of a Sensors section. */
+export type SensorWrite = (role: SensorRole, value: SensorSetting) => void;
+
+/** The registry details fetched for an entity, if any (admin only). */
+export type RegistryLookup = (entity: string) => RegistryInfo | undefined;
+
+/** What a Modes and toggles section offers: an entity's support, or (cluster) the union over rooms. */
+export type ControlCaps = Pick<Capabilities, 'modes' | 'fanModes' | 'swingModes' | 'swingHModes' | 'presetModes'>;
+
+/** Writes a change of `controls`; `modes` is always the full new list. */
+export type ControlsWrite = (patch: Partial<LiquidClimateConfig['controls']>) => void;
+
 /** Entity domains each role can point at. */
-const SENSOR_DOMAINS: Record<keyof LiquidClimateConfig['sensors'], string[]> = {
+const SENSOR_DOMAINS: Record<SensorRole, string[]> = {
   humidity: ['sensor.'],
   outdoor: ['sensor.'],
   energy: ['sensor.'],
@@ -67,8 +111,24 @@ const SENSOR_DOMAINS: Record<keyof LiquidClimateConfig['sensors'], string[]> = {
   window: ['binary_sensor.'],
 };
 
+/** The id of a sensor item ('' for an empty one). */
+const itemId = (item: SensorItem): string => (typeof item === 'string' ? item : (item?.entity ?? ''));
+
+/** The configured items of a list role, without auto and empty ones. */
+function listItems(setting: SensorSetting): SensorItem[] {
+  if (setting === false || setting === 'auto') return [];
+  return (Array.isArray(setting) ? setting : [setting]).filter((item) => !!itemId(item) && itemId(item) !== 'auto');
+}
+
+/** A list role's setting from its items: none is auto, one is a single item. The role's name stays on the first item. */
+function listSetting(items: SensorItem[], name: string | undefined): SensorSetting {
+  if (!items.length) return name ? { entity: 'auto', name } : 'auto';
+  const list = name && !parseSensor(items).name ? [{ entity: itemId(items[0]), name }, ...items.slice(1)] : items;
+  return list.length === 1 ? list[0] : list;
+}
+
 interface SensorRow {
-  key: keyof LiquidClimateConfig['sensors'];
+  key: SensorRole;
   label: string;
   source: string;
   found: boolean;
@@ -82,7 +142,12 @@ export class LiquidClimateCardEditor extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   @state() protected _config?: LiquidClimateConfig;
   @state() private _tab: Tab = 'setup';
+  /** The open Change panel: `room:role` (see `SensorSource.room`). */
   @state() private _changing: string | null = null;
+  /** A role's setting from before it was switched off, `room:role`, so switching it on again restores it. */
+  private _stash = new Map<string, SensorSetting | undefined>();
+  /** Top-level keys of the YAML that this editor does not know (grid_options, visibility, card_mod): saved back unchanged. */
+  private _extra: Record<string, unknown> = {};
   @state() private _copy: 'idle' | 'copied' | 'failed' = 'idle';
   private _copyTimer?: ReturnType<typeof setTimeout>;
   /** Which card this editor belongs to: the docs page and the prefix of its anchors. */
@@ -91,7 +156,8 @@ export class LiquidClimateCardEditor extends LitElement {
   @state() private _badAction: number | null = null;
   @state() private _registry: { entity: string; info: RegistryInfo } | null = null;
   private _loading: string | null = null;
-  private _memo = new Memo<Detection>();
+  /** Detection per entity (the cluster detects per room). */
+  private _memos = new Map<string, Memo<Detection>>();
 
   /** A string of the editor in the user's language. */
   protected _t(key: string, vars?: Vars): string {
@@ -102,7 +168,33 @@ export class LiquidClimateCardEditor extends LitElement {
   private _tCore = (key: string, vars?: Vars): string => this._t(CORE_EDITOR_KEYS[key] ?? key, vars);
 
   setConfig(raw: Record<string, unknown>): void {
-    this._config = normalizeConfig(migrateConfig(raw ?? {}));
+    const migrated = migrateConfig(raw ?? {});
+    this._config = normalizeConfig(migrated);
+    this._keepUnknown(migrated, this._config);
+  }
+
+  /**
+   * Remembers the keys of `raw` that `normalized` dropped, so `_dispatch` writes them back, and forgets the
+   * remembered settings of roles that are no longer off. Every editor's setConfig calls it.
+   */
+  protected _keepUnknown(raw: Record<string, unknown>, normalized: object): void {
+    type Room = { entity?: string; sensors?: Record<string, unknown> };
+    const n = normalized as { entity?: string; sensors?: Record<string, unknown>; entities?: Room[]; rooms?: Room[] };
+    for (const key of [...this._stash.keys()]) {
+      const at = key.lastIndexOf(':');
+      const room = key.slice(0, at);
+      const sensors = n.entity === room ? n.sensors : (n.entities?.find((e) => e.entity === room) ?? n.rooms?.find((e) => e.entity === room))?.sensors;
+      const now = sensors?.[key.slice(at + 1)];
+      // A remembered undefined stays while the room holds the auto it got from switching on over inherited off.
+      if (now !== false && !(now === 'auto' && this._stash.get(key) === undefined)) this._stash.delete(key);
+    }
+    this._extra = Object.fromEntries(Object.entries(raw).filter(([key, v]) => !(key in normalized) && v !== undefined));
+  }
+
+  /** Sends the saved config to Home Assistant, with the unknown keys of the YAML kept. */
+  protected _dispatch(config: Record<string, unknown>): void {
+    const detail = { config: { ...config, ...this._extra } };
+    this.dispatchEvent(new CustomEvent('config-changed', { detail, bubbles: true, composed: true }));
   }
 
   protected override willUpdate(): void {
@@ -114,7 +206,7 @@ export class LiquidClimateCardEditor extends LitElement {
     const ids = getDeviceFamily(this.hass, entity).entities.map((e) => e.entity_id);
     void fetchRegistry(this.hass, ids).then((info) => {
       this._registry = { entity, info };
-      this._memo.clear();
+      this._memos.clear();
     });
   }
 
@@ -125,8 +217,7 @@ export class LiquidClimateCardEditor extends LitElement {
     const found = next.entity === this._config.entity ? this._detection() : null;
     if (found?.usedRegistry) next = materializeConfig(next, found);
     this._config = next;
-    const config = pruneDefaults(next, this._defaults(next.entity));
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+    this._dispatch(pruneDefaults(next, this._defaults(next.entity)) as unknown as Record<string, unknown>);
   }
 
   /** What the card fills in by itself; equal values are left out of the saved config. */
@@ -136,11 +227,17 @@ export class LiquidClimateCardEditor extends LitElement {
 
   /** Memoised per entity, registry and hass registries; not recomputed on every render. */
   private _detection(): Detection | null {
-    if (!this._config || !this.hass || !this.hass.states[this._config.entity]) return null;
-    const entity = this._config.entity;
-    const info = this._registry?.entity === entity ? this._registry.info : undefined;
+    if (!this._config) return null;
+    return this._detectionOf(this._config.entity, this._registryOf(this._config.entity));
+  }
+
+  /** Detection for any entity (a cluster room), memoised per entity. */
+  protected _detectionOf(entity: string, info: RegistryInfo | undefined): Detection | null {
+    if (!this.hass || !this.hass.states[entity]) return null;
+    let memo = this._memos.get(entity);
+    if (!memo) this._memos.set(entity, (memo = new Memo<Detection>()));
     const key = [entity, this.hass.entities, this.hass.devices, info, Object.keys(this.hass.states).length];
-    return this._memo.get(key, () => detectSensors(this.hass, entity, info));
+    return memo.get(key, () => detectSensors(this.hass, entity, info));
   }
 
   protected override render(): TemplateResult {
@@ -163,7 +260,7 @@ export class LiquidClimateCardEditor extends LitElement {
       ${this._help(this._tab === 'setup' ? 'entity' : this._tab, TABS.find(([id]) => id === this._tab)![1])}
       </div>
       <div class="body">
-        ${this._tab === 'setup' ? this._setup(cfg) : nothing} ${this._tab === 'sensors' ? this._sensors(cfg) : nothing}
+        ${this._tab === 'setup' ? this._setup(cfg) : nothing} ${this._tab === 'sensors' ? this._sensors(this._sensorSource(cfg), this._setSensor, this._registryOf) : nothing}
         ${this._tab === 'controls' ? this._controls(cfg) : nothing} ${this._tab === 'look' ? this._look(cfg) : nothing}
       </div>
       ${this._footer()}
@@ -196,8 +293,11 @@ export class LiquidClimateCardEditor extends LitElement {
 
   /** The registry details the editor has fetched, if any, to resolve roles the way the editor does. */
   protected _registryInfo(): RegistryInfo | undefined {
-    return this._registry?.entity === this._config?.entity ? this._registry?.info : undefined;
+    return this._config ? this._registryOf(this._config.entity) : undefined;
   }
+
+  /** The registry lookup of this editor's own entity; pass it to `_sensors`. */
+  protected _registryOf: RegistryLookup = (entity) => (this._registry?.entity === entity ? this._registry.info : undefined);
 
   private _copyDiagnostics = async () => {
     if (!this._config || !this.hass) return;
@@ -301,7 +401,7 @@ export class LiquidClimateCardEditor extends LitElement {
 
   // ---- Sensors ---------------------------------------------------------
 
-  private _rows(cfg: LiquidClimateConfig, d: Detection): SensorRow[] {
+  private _rows(sensors: LiquidClimateConfig['sensors'], d: Detection): SensorRow[] {
     const st = (id?: string | null) => (id && this.hass.states[id] ? this.hass.states[id].state : '');
     const val = (id?: string | null) => (id && st(id) ? formatState(this.hass, this.hass.states[id]).trim() : '');
     const today = d.energy.filter((e) => e.period === 'day');
@@ -323,7 +423,7 @@ export class LiquidClimateCardEditor extends LitElement {
       { key: 'cloud_limit', label: this._t('editor.sensorCloud'), source: d.cloudLimit?.source ?? '', found: !!d.cloudLimit, ids: d.cloudLimit ? [d.cloudLimit.entity_id] : [], value: val(d.cloudLimit?.entity_id) },
       this._row('battery', 'editor.sensorBattery', d.battery ?? d.batteryLow, [d.battery, d.batteryLow]),
       this._row('valve', 'editor.sensorValve', d.valve, [d.valve]),
-      this._row('window', 'editor.sensorWindow', windowOf(d, cfg.sensors.valve), [windowOf(d, cfg.sensors.valve)]),
+      this._row('window', 'editor.sensorWindow', windowOf(d, sensors.valve), [windowOf(d, sensors.valve)]),
       {
         key: 'health',
         label: this._t('editor.sensorHealth'),
@@ -342,25 +442,43 @@ export class LiquidClimateCardEditor extends LitElement {
     return { key, label: this._t(label), source: shown?.source ?? '', found: !!shown, ids, value: id && this.hass.states[id] ? formatState(this.hass, this.hass.states[id]).trim() : '' };
   }
 
-  private _sensors(cfg: LiquidClimateConfig) {
-    const d = this._detection();
+  /** The Sensors section source of the card's own entity. */
+  protected _sensorSource(cfg: LiquidClimateConfig): SensorSource {
+    return { room: cfg.entity, entity: cfg.entity, sensors: cfg.sensors };
+  }
+
+  /**
+   * The Sensors section: per role the detected or set sensor, Change (an entity and a name, or for energy and
+   * health one id row per sensor) and a switch that hides it. `write` saves a role; `registry` gives the
+   * registry details of `src.entity`. The window contact shows only in the badge and cluster editors.
+   */
+  protected _sensors(src: SensorSource, write: SensorWrite, registry: RegistryLookup, order?: SensorRole[]): TemplateResult {
+    const d = this._detectionOf(src.entity, registry(src.entity));
     if (!d) return html`<p class="hint">${this._t('editor.pickFirst')}</p>`;
+    const sensors = src.sensors;
     // Battery, valve and window are for devices that have them: hidden until found or set.
     const optional = ['battery', 'valve', 'window'];
     // Only the badge and the cluster read the window contact; the dial and tile editors leave it out.
     const readsWindow = this._card === 'badge' || this._card === 'cluster';
-    const rows = this._rows(cfg, d)
+    const rows = this._rows(sensors, d)
       .filter((r) => r.key !== 'window' || readsWindow)
       // A role that means nothing for this domain shows only when it was set explicitly.
-      .filter((r) => roleApplies(domainOf(cfg.entity), r.key) || cfg.sensors[r.key] !== 'auto')
-      .filter((r) => !optional.includes(r.key) || r.found || cfg.sensors[r.key] !== 'auto');
+      .filter((r) => roleApplies(domainOf(src.entity), r.key) || sensors[r.key] !== 'auto')
+      .filter((r) => !optional.includes(r.key) || r.found || sensors[r.key] !== 'auto');
+    // Roles named in `order` come first, in that order; the rest keep their place.
+    if (order) rows.sort((a, b) => (order.indexOf(a.key) + 1 || order.length + 1) - (order.indexOf(b.key) + 1 || order.length + 1));
     const unit = d.unitTemperature;
     // display: contents keeps the body's spacing while every part sits inside an element.
     return html`<div class="group">
       ${d.usedRegistry ? nothing : html`<div class="note warn"><span>${this._t('editor.limited')}</span></div>`}
-      <span class="hint">${this._t('editor.foundOn', { name: this.hass.states[cfg.entity].attributes.friendly_name ?? cfg.entity, n: Math.max(0, d.deviceCount - 1) })}</span>
+      <span class="hint">${this._t('editor.foundOn', { name: this.hass.states[src.entity].attributes.friendly_name ?? src.entity, n: Math.max(0, d.deviceCount - 1) })}</span>
       ${rows.map((r) => {
-        const setting = cfg.sensors[r.key];
+        const key = `${src.room}:${r.key}`;
+        const setting = sensors[r.key];
+        // A cluster room edits only what it sets itself.
+        const ownSetting = src.own ? src.own[r.key] : setting;
+        // A cluster room that does not set this role itself shows the cluster's value.
+        const inherited = !!src.own && ownSetting === undefined;
         const on = setting !== false;
         const parsed = parseSensor(setting);
         const configured = parsed.mode === 'set' ? parsed.ids : [];
@@ -369,48 +487,44 @@ export class LiquidClimateCardEditor extends LitElement {
           <div class="row">
             <div class="grow">
               <span class="name">${parsed.name ?? r.label}</span>
-              <span class="hint">${override ? this._t('editor.using', { ids: override }) : r.found ? r.source : this._t('editor.notFoundPick')}</span>
+              <span class="hint">${override ? this._t(inherited ? 'editor.clusterUsingInherited' : 'editor.using', { ids: override }) : r.found ? r.source : this._t('editor.notFoundPick')}</span>
             </div>
             <span class="val">${configured.length === 1 ? this._valueOf(configured[0]) : r.value}</span>
-            <button class="ghost small" @click=${() => (this._changing = this._changing === r.key ? null : r.key)}>${this._t('editor.change')}</button>
+            <button class="ghost small" @click=${() => (this._changing = this._changing === key ? null : key)}>${this._t('editor.change')}</button>
             <button
               class="sw ${on ? 'on' : ''}"
               role="switch"
               aria-checked=${on ? 'true' : 'false'}
               aria-label=${this._t('editor.showSensor', { label: r.label })}
-              @click=${() => this._setSensor(r.key, on ? false : 'auto')}
+              @click=${() => this._switchSensor(key, r.key, on, ownSetting, write)}
             >
               <span></span>
             </button>
           </div>
-          ${this._changing === r.key
-            ? html`<div class="change">
-                <input
-                  type="text"
-                  list="lc-ids-${r.key}"
-                  .value=${configured.length === 1 ? configured[0] : ''}
-                  placeholder=${this._t('editor.entityPlaceholder')}
-                  aria-label=${this._t('editor.sensorEntity', { label: r.label })}
-                  @change=${(e: Event) => {
-                    const v = (e.target as HTMLInputElement).value.trim();
-                    this._setSensor(r.key, withSensorEntity(cfg.sensors[r.key], v));
-                  }}
-                />
-                <input
-                  type="text"
-                  .value=${parsed.name ?? ''}
-                  placeholder=${r.label}
-                  aria-label=${this._t('editor.sensorName', { label: r.label })}
-                  ?disabled=${!on}
-                  @change=${(e: Event) => this._setSensor(r.key, withSensorName(cfg.sensors[r.key], (e.target as HTMLInputElement).value.trim()))}
-                />
-                <datalist id="lc-ids-${r.key}">
-                  ${Object.keys(this.hass.states)
-                    .filter((id) => SENSOR_DOMAINS[r.key].some((domain) => id.startsWith(domain)))
-                    .map((id) => html`<option value=${id}></option>`)}
-                </datalist>
-              </div>`
-            : nothing}
+          ${this._changing !== key
+            ? nothing
+            : LIST_ROLES.includes(r.key)
+              ? this._listChange(r, ownSetting ?? (inherited ? setting : 'auto'), on, write)
+              : html`<div class="change">
+                  <input
+                    type="text"
+                    list="lc-ids-${r.key}"
+                    .value=${configured.length === 1 ? configured[0] : ''}
+                    placeholder=${this._t('editor.entityPlaceholder')}
+                    aria-label=${this._t('editor.sensorEntity', { label: r.label })}
+                    @change=${(e: Event) => write(r.key, withSensorEntity(setting, (e.target as HTMLInputElement).value.trim()))}
+                  />
+                  <input
+                    type="text"
+                    .value=${parsed.name ?? ''}
+                    placeholder=${r.label}
+                    aria-label=${this._t('editor.sensorName', { label: r.label })}
+                    ?disabled=${!on}
+                    @change=${(e: Event) => write(r.key, withSensorName(setting, (e.target as HTMLInputElement).value.trim()))}
+                  />
+                  ${this._idList(r.key)}
+                </div>`}
+          ${this._changing === key && inherited && configured.length ? html`<span class="hint">${this._t('editor.clusterInheritedEdit')}</span>` : nothing}
         </div>`;
       })}
       ${unit
@@ -426,22 +540,147 @@ export class LiquidClimateCardEditor extends LitElement {
     </div>`;
   }
 
+  /** The entity ids a role can point at, for the id inputs of its Change panel. */
+  private _idList(role: SensorRole) {
+    return html`<datalist id="lc-ids-${role}">
+      ${Object.keys(this.hass.states)
+        .filter((id) => SENSOR_DOMAINS[role].some((domain) => id.startsWith(domain)))
+        .map((id) => html`<option value=${id}></option>`)}
+    </datalist>`;
+  }
+
+  /** Off remembers the setting while the editor is open, so on brings it back (a list stays a list); otherwise on is auto. */
+  private _switchSensor(key: string, role: SensorRole, on: boolean, own: SensorSetting | undefined, write: SensorWrite) {
+    if (!on) {
+      // A remembered undefined is a cluster room that inherited the role: it inherits again.
+      const back = (this._stash.has(key) ? this._stash.get(key) : 'auto') as SensorSetting;
+      // A room that inherited off remembers it, so the next off and on restores inheriting.
+      if (own === undefined && !this._stash.has(key)) this._stash.set(key, undefined);
+      write(role, back);
+      return;
+    }
+    if (own === 'auto') {
+      // Keep a remembered undefined: the room still inherits when switched on from here.
+      if (this._stash.get(key) !== undefined) this._stash.delete(key);
+    } else this._stash.set(key, own);
+    write(role, false);
+  }
+
+  /**
+   * Energy and health, laid out as the Actions list of a status row: the role's name, one id row per sensor
+   * with Remove, and an empty row with Add sensor.
+   */
+  private _listChange(r: SensorRow, setting: SensorSetting, on: boolean, write: SensorWrite) {
+    const items = listItems(setting);
+    const name = parseSensor(setting).name;
+    const save = (next: SensorItem[]) => write(r.key, listSetting(next, name));
+    const setRow = (i: number, id: string): boolean => {
+      if (id && items.some((item, j) => j !== i && itemId(item) === id)) return false;
+      save(id ? items.map((item, j) => (j !== i ? item : typeof item === 'string' ? id : { ...item, entity: id })) : items.filter((_, j) => j !== i));
+      return true;
+    };
+    const setName = (v: string) => {
+      if (!items.length) return write(r.key, v ? { entity: 'auto', name: v } : 'auto');
+      if (!v) {
+        const plain = items.map(itemId);
+        return write(r.key, plain.length === 1 ? plain[0] : plain);
+      }
+      const first = itemId(items[0]);
+      const next = [{ entity: first, name: v }, ...items.slice(1)];
+      write(r.key, next.length === 1 ? next[0] : next);
+    };
+    const add = (e: Event) => {
+      const input = (e.currentTarget as HTMLElement).parentElement!.querySelector('input') as HTMLInputElement;
+      const id = input.value.trim();
+      input.value = '';
+      if (id && !items.some((item) => itemId(item) === id)) save([...items, id]);
+    };
+    const addId = `lc-add-${r.key}`;
+    return html`<div class="actionsbox" role="group" aria-label=${r.label}>
+      <input
+        type="text"
+        .value=${live(name ?? '')}
+        placeholder=${r.label}
+        aria-label=${this._t('editor.sensorName', { label: r.label })}
+        ?disabled=${!on}
+        @change=${(e: Event) => setName((e.target as HTMLInputElement).value.trim())}
+      />
+      ${repeat(
+        items,
+        (_, i) => i,
+        (item, i) => html`<div class="actionrow">
+          <input
+            type="text"
+            list="lc-ids-${r.key}"
+            .value=${live(itemId(item))}
+            ?disabled=${!on}
+            aria-label=${this._t('editor.listEntity', { label: r.label, n: i + 1 })}
+            @change=${(e: Event) => {
+              const el = e.target as HTMLInputElement;
+              if (!setRow(i, el.value.trim())) el.value = itemId(item);
+            }}
+          />
+          <button class="ghost small" ?disabled=${!on} aria-label=${this._t('editor.listRemove', { label: r.label, n: i + 1 })} @click=${() => setRow(i, '')}>
+            ${this._t('editor.remove')}
+          </button>
+        </div>`,
+      )}
+      <label class="vh" for=${addId}>${this._t('editor.listAdd')}</label>
+      <div class="actionrow">
+        <input id=${addId} type="text" list="lc-ids-${r.key}" placeholder=${this._t('editor.entityPlaceholder')} ?disabled=${!on} @change=${add} />
+        <button class="ghost small" ?disabled=${!on} @click=${add}>${this._t('editor.listAdd')}</button>
+      </div>
+      ${this._idList(r.key)}
+    </div>`;
+  }
+
   private _valueOf(id: string): string {
     const s = this.hass.states[id];
     return s ? formatState(this.hass, s).trim() : this._t('common.notFound');
   }
 
-  private _setSensor(key: keyof LiquidClimateConfig['sensors'], value: SensorSetting) {
-    this._fire((c) => ({ ...c, sensors: { ...c.sensors, [key]: value } }));
-  }
+  /** The write callback of the card's own Sensors section. */
+  protected _setSensor: SensorWrite = (role, value) => this._fire((c) => ({ ...c, sensors: { ...c.sensors, [role]: value } }));
 
   // ---- Controls --------------------------------------------------------
 
   private _controls(cfg: LiquidClimateConfig) {
-    const stateObj = this.hass.states[cfg.entity];
     // Mode, fan, swing and preset choices are climate options: a water heater or humidifier shows what it supports by itself.
     const climate = domainOf(cfg.entity) === 'climate';
-    const caps = stateObj ? getCapabilities(stateObj, { ...cfg, controls: { ...cfg.controls, modes: MODES.map((m) => m.id) } }, this.hass) : null;
+    // display: contents (.group) keeps the body's spacing while every part sits inside one element.
+    // The History switch applies to every domain, so it sits after the climate-only part.
+    // The wrapper keeps the template from starting with a child part (happy-dom shifts the bindings of such a template).
+    return html`<div class="group">
+      ${climate ? this._modesToggles(this._capsOf(cfg.entity, cfg), cfg.controls, this._setControls) : nothing}
+      ${this._historySwitch(cfg)}
+      ${this._writeDelay(cfg)}
+      ${this._statusRows(cfg)}
+    </div>`;
+  }
+
+  /** What an entity supports, with every mode and control enabled so a switched-off control can be switched on again; null without the entity. */
+  protected _capsOf(entity: string, cfg: LiquidClimateConfig): ControlCaps | null {
+    const stateObj = this.hass.states[entity];
+    if (!stateObj) return null;
+    const controls = { modes: MODES.map((m) => m.id), fan: true, swing: true, swing_horizontal: true, presets: true };
+    return getCapabilities(stateObj, { ...cfg, entity, controls }, this.hass);
+  }
+
+  /** The write callback of the card's own Modes and toggles section. */
+  protected _setControls: ControlsWrite = (patch) => this._fire((c) => ({ ...c, controls: { ...c.controls, ...patch } }));
+
+  /**
+   * Modes on the card and the fan, swing and preset switches. `caps` limits the choice (null offers all).
+   * `note`, if given, returns a line for a mode id or a control key (the cluster's "n of m rooms"): shown
+   * under the mode chips, and next to a switch instead of the supported values. A mode chip writes the
+   * offered modes that are picked, in fixed order; a caller that keeps other modes adds them back in `write`.
+   */
+  protected _modesToggles(
+    caps: ControlCaps | null,
+    controls: LiquidClimateConfig['controls'],
+    write: ControlsWrite,
+    note?: (item: string) => string | undefined,
+  ): TemplateResult {
     const modeIds = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'].filter((m) => !caps || caps.modes.includes(m));
     const toggles: [keyof LiquidClimateConfig['controls'], string, string][] = [
       ['fan', this._t('editor.fanRing'), caps?.fanModes.join(', ') ?? ''],
@@ -449,100 +688,90 @@ export class LiquidClimateCardEditor extends LitElement {
       ['swing_horizontal', this._t('editor.swingHorizontal'), caps?.swingHModes.join(', ') ?? ''],
       ['presets', this._t('editor.presets'), caps?.presetModes.join(', ') ?? ''],
     ];
-    // display: contents (.group) keeps the body's spacing while the climate part sits inside one element.
-    // The History switch applies to every domain, so it sits after the climate-only part.
-    // The wrapper keeps the template from starting with a child part (happy-dom shifts the bindings of such a template).
-    return html`<div class="group">
-      ${climate
-        ? html`<div class="group"><div class="field">
+    const modeNotes = note ? modeIds.map((id) => note(id)).filter((n): n is string => !!n) : [];
+    return html`<div class="group"><div class="field">
         <span class="lbl">${this._t('editor.modesOnCard')}</span>
         <div class="chiprow">
           ${modeIds.map((id) => {
-            const on = cfg.controls.modes.includes(id);
+            const on = controls.modes.includes(id);
             return html`<button
               class="pill ${on ? 'on' : ''}"
               aria-pressed=${on ? 'true' : 'false'}
-              @click=${() =>
-                this._fire((c) => ({
-                  ...c,
-                  controls: {
-                    ...c.controls,
-                    modes: on ? c.controls.modes.filter((m) => m !== id) : modeIds.filter((m) => m === id || c.controls.modes.includes(m)),
-                  },
-                }))}
+              @click=${() => write({ modes: on ? controls.modes.filter((m) => m !== id) : modeIds.filter((m) => m === id || controls.modes.includes(m)) })}
             >
               ${modeLabel(this.hass, id)}${id === 'auto' ? ` ${this._t('editor.autoSuffix')}` : ''}
             </button>`;
           })}
         </div>
         <span class="hint">${this._t('editor.modesHint')}</span>
+        ${modeNotes.map((n) => html`<span class="hint">${n}</span>`)}
       </div>
       ${toggles.map(([key, label, detail]) => {
         const supported = !caps || this._supports(caps, key);
-        const on = cfg.controls[key] as boolean;
+        const on = controls[key] as boolean;
         return html`<div class="row">
           <span class="grow name">${label}</span>
-          <span class="hint">${supported ? detail : this._t('editor.notSupported')}</span>
+          <span class="hint">${note?.(key) ?? (supported ? detail : this._t('editor.notSupported'))}</span>
           <button
             class="sw ${on && supported ? 'on' : ''}"
             role="switch"
             aria-checked=${on ? 'true' : 'false'}
             aria-label=${label}
             ?disabled=${!supported}
-            @click=${() => this._fire((c) => ({ ...c, controls: { ...c.controls, [key]: !on } }))}
+            @click=${() => write({ [key]: !on })}
           >
             <span></span>
           </button>
         </div>`;
-      })}</div>`
-        : nothing}
-      ${this._historySwitch(cfg)}
-      ${this._writeDelay(cfg)}
-      <div class="field">
-        <div class="lblrow"><span class="lbl">${this._t('editor.statusRows')}</span>${this._help('status-rows', 'editor.statusRows')}</div>
-        ${repeat(
-          cfg.status_entities.map((s, i) => [s, i] as const),
-          ([, i]) => i,
-          ([s, i]) => html`<div class="statusrow">
-            <input
-              type="text"
-              id=${`lc-status-${i}`}
-              list="lc-status-ids"
-              .value=${s.entity}
-              aria-label=${this._t('editor.statusEntity')}
-              aria-invalid=${s.entity && !this.hass.states[s.entity] ? 'true' : 'false'}
-              aria-describedby=${s.entity && !this.hass.states[s.entity] ? `lc-status-${i}-warn` : nothing}
-              @change=${(e: Event) => this._setStatus(i, { entity: (e.target as HTMLInputElement).value.trim() })}
-            />
-            <input
-              type="text"
-              .value=${s.name ?? ''}
-              placeholder=${this._t('editor.name')}
-              aria-label=${this._t('editor.statusName')}
-              @change=${(e: Event) => this._setStatus(i, { name: (e.target as HTMLInputElement).value || undefined })}
-            />
-            <input
-              type="text"
-              .value=${s.icon ?? ''}
-              placeholder="mdi:icon"
-              aria-label=${this._t('editor.statusIcon')}
-              @change=${(e: Event) => this._setStatus(i, { icon: (e.target as HTMLInputElement).value.trim() || undefined })}
-            />
-            <button class="ghost small" aria-label=${this._t('editor.removeRow')} @click=${() => this._removeRow(i)}>${this._t('editor.remove')}</button>
-            ${s.entity && !this.hass.states[s.entity]
-              ? html`<span class="hint warn" id=${`lc-status-${i}-warn`}>
-                  <ha-icon icon="mdi:alert-outline" aria-hidden="true"></ha-icon>${this._t('editor.missingEntity')}
-                </span>`
-              : nothing}
-            ${this._statusActions(s, i)}
-          </div>`,
-        )}
-        <datalist id="lc-action-ids">${Object.keys(this.hass.states)
-          .filter((id) => /^(script|automation)\./.test(id))
-          .map((id) => html`<option value=${id}></option>`)}</datalist>
-        <datalist id="lc-status-ids">${Object.keys(this.hass.states).map((id) => html`<option value=${id}></option>`)}</datalist>
-        <button class="ghost dashed" @click=${() => this._fire((c) => ({ ...c, status_entities: [...c.status_entities, { entity: '' }] }))}>${this._t('editor.addEntity')}</button>
-      </div>
+      })}</div>`;
+  }
+
+  /** The status rows editor with each row's actions. Reads `cfg`, but writes `status_entities` of the editor's own config (`this._config`). */
+  protected _statusRows(cfg: Pick<LiquidClimateConfig, 'status_entities'>): TemplateResult {
+    return html`<div class="field">
+      <div class="lblrow"><span class="lbl">${this._t('editor.statusRows')}</span>${this._help('status-rows', 'editor.statusRows')}</div>
+      ${repeat(
+        cfg.status_entities.map((s, i) => [s, i] as const),
+        ([, i]) => i,
+        ([s, i]) => html`<div class="statusrow">
+          <input
+            type="text"
+            id=${`lc-status-${i}`}
+            list="lc-status-ids"
+            .value=${s.entity}
+            aria-label=${this._t('editor.statusEntity')}
+            aria-invalid=${s.entity && !this.hass.states[s.entity] ? 'true' : 'false'}
+            aria-describedby=${s.entity && !this.hass.states[s.entity] ? `lc-status-${i}-warn` : nothing}
+            @change=${(e: Event) => this._setStatus(i, { entity: (e.target as HTMLInputElement).value.trim() })}
+          />
+          <input
+            type="text"
+            .value=${s.name ?? ''}
+            placeholder=${this._t('editor.name')}
+            aria-label=${this._t('editor.statusName')}
+            @change=${(e: Event) => this._setStatus(i, { name: (e.target as HTMLInputElement).value || undefined })}
+          />
+          <input
+            type="text"
+            .value=${s.icon ?? ''}
+            placeholder="mdi:icon"
+            aria-label=${this._t('editor.statusIcon')}
+            @change=${(e: Event) => this._setStatus(i, { icon: (e.target as HTMLInputElement).value.trim() || undefined })}
+          />
+          <button class="ghost small" aria-label=${this._t('editor.removeRow')} @click=${() => this._removeRow(i)}>${this._t('editor.remove')}</button>
+          ${s.entity && !this.hass.states[s.entity]
+            ? html`<span class="hint warn" id=${`lc-status-${i}-warn`}>
+                <ha-icon icon="mdi:alert-outline" aria-hidden="true"></ha-icon>${this._t('editor.missingEntity')}
+              </span>`
+            : nothing}
+          ${this._statusActions(s, i)}
+        </div>`,
+      )}
+      <datalist id="lc-action-ids">${Object.keys(this.hass.states)
+        .filter((id) => /^(script|automation)\./.test(id))
+        .map((id) => html`<option value=${id}></option>`)}</datalist>
+      <datalist id="lc-status-ids">${Object.keys(this.hass.states).map((id) => html`<option value=${id}></option>`)}</datalist>
+      <button class="ghost dashed" @click=${() => this._fire((c) => ({ ...c, status_entities: [...c.status_entities, { entity: '' }] }))}>${this._t('editor.addEntity')}</button>
     </div>`;
   }
 
@@ -563,7 +792,7 @@ export class LiquidClimateCardEditor extends LitElement {
   }
 
   /** The History button switch, the same in every editor: on is the default and is not saved. */
-  protected _historySwitch(cfg: LiquidClimateConfig, hint = 'editor.historyHint') {
+  protected _historySwitch(cfg: Pick<LiquidClimateConfig, 'show_history'>, hint = 'editor.historyHint') {
     return html`<div class="row">
       <span class="grow name">${this._t('editor.historyButton')}</span>
       <span class="hint">${this._t(hint)}</span>
@@ -580,37 +809,69 @@ export class LiquidClimateCardEditor extends LitElement {
   }
 
   /** The write delay and the hold after sending, in one wrapper that adds no layout. */
-  protected _writeDelay(cfg: LiquidClimateConfig) {
+  protected _writeDelay(cfg: Pick<LiquidClimateConfig, 'write_delay' | 'write_hold'>): TemplateResult {
     return html`<div class="group">${this._delaySeg(cfg)}${this._writeHold(cfg)}</div>`;
   }
 
-  private _delaySeg(cfg: LiquidClimateConfig) {
-    return this._seg<number>(
-      this._t('editor.writeDelay'),
-      [
-        [0, this._t('editor.instant')],
-        [1, this._t('editor.seconds', { n: num(this.hass, 1, 0) })],
-        [1.5, this._t('editor.seconds', { n: num(this.hass, 1.5, 1) })],
-        [3, this._t('editor.seconds', { n: num(this.hass, 3, 0) })],
-      ],
-      cfg.write_delay,
-      (v) => this._fire({ write_delay: v }),
-      this._help('write-delay', 'editor.writeDelay'),
-    );
+  private _delaySeg(cfg: Pick<LiquidClimateConfig, 'write_delay'>) {
+    const presets: [number, string][] = [[0, this._t('editor.instant')], ...[1, 1.5, 3].map((n): [number, string] => [n, this._secs(n)])];
+    return this._secondsField('write-delay', 'editor.writeDelay', presets, cfg.write_delay, 10, (v) => this._fire({ write_delay: v }));
   }
 
   /** How long a sent value is shown as is while a slow device has not reported it back. */
-  protected _writeHold(cfg: LiquidClimateConfig) {
-    return this._seg<number>(
-      this._t('editor.writeHold'),
-      [10, 30, 60].map((n): [number, string] => [n, this._t('editor.seconds', { n: num(this.hass, n, 0) })]),
-      cfg.write_hold,
-      (v) => this._fire({ write_hold: v }),
-      this._help('write-hold', 'editor.writeHold'),
-    );
+  protected _writeHold(cfg: Pick<LiquidClimateConfig, 'write_hold'>): TemplateResult {
+    const presets = [10, 30, 60].map((n): [number, string] => [n, this._secs(n)]);
+    return this._secondsField('write-hold', 'editor.writeHold', presets, cfg.write_hold, 3600, (v) => this._fire({ write_hold: v }));
   }
 
-  private _supports(caps: ReturnType<typeof getCapabilities>, key: keyof LiquidClimateConfig['controls']): boolean {
+  /** "n s" with up to two decimals in the user's number format. */
+  private _secs(n: number): string {
+    const decimals = Number.isInteger(n) ? 0 : Number.isInteger(n * 10) ? 1 : 2;
+    return this._t('editor.seconds', { n: num(this.hass, n, decimals) });
+  }
+
+  /**
+   * Seconds as preset segments plus a number field for any value from 0 to `max`. A value outside the
+   * presets shows as an extra selected segment, so a YAML value is never lost. `slug` is the help anchor.
+   */
+  protected _secondsField(slug: string, labelKey: string, presets: [number, string][], current: number, max: number, pick: (v: number) => void): TemplateResult {
+    const label = this._t(labelKey);
+    const opts = presets.some(([v]) => v === current) ? presets : [...presets, [current, this._secs(current)] as [number, string]].sort((x, y) => x[0] - y[0]);
+    // The field shows the number with the user's decimal separator and reads either.
+    const shown = String(current).replace('.', num(this.hass, 1.5, 1).charAt(1));
+    const rangeId = `lc-${slug}-range`;
+    const change = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      const text = el.value.trim();
+      const v = Number(text.replace(',', '.'));
+      const next = /^(\d+([.,]\d*)?|[.,]\d+)$/.test(text) ? Math.round(Math.min(max, Math.max(0, v)) * 100) / 100 : current;
+      if (next !== current) pick(next);
+      else el.value = shown;
+    };
+    return html`<div class="field">
+      <div class="lblrow"><span class="lbl">${label}</span>${this._help(slug, labelKey)}</div>
+      <div class="seg" role="radiogroup" aria-label=${label}>
+        ${opts.map(
+          ([v, l]) => html`<button role="radio" aria-checked=${current === v ? 'true' : 'false'} class=${current === v ? 'on' : ''} @click=${() => pick(v)}>
+            ${l}
+          </button>`,
+        )}
+      </div>
+      <div class="change">
+        <input
+          type="text"
+          inputmode="decimal"
+          .value=${live(shown)}
+          aria-label=${this._t('editor.customValue', { label })}
+          aria-describedby=${rangeId}
+          @change=${change}
+        />
+      </div>
+      <span class="hint" id=${rangeId}>${this._t('editor.customRange', { min: num(this.hass, 0, 0), max: num(this.hass, max, 0) })}</span>
+    </div>`;
+  }
+
+  private _supports(caps: ControlCaps, key: keyof LiquidClimateConfig['controls']): boolean {
     // Capabilities are computed with every control enabled by config, so
     // an empty list means the entity itself lacks support.
     if (key === 'fan') return caps.fanModes.length > 0;
@@ -625,7 +886,7 @@ export class LiquidClimateCardEditor extends LitElement {
     this._badAction = null;
     this._fire((c) => ({ ...c, status_entities: c.status_entities.filter((_, j) => j !== i) }));
     void this.updateComplete.then(() => {
-      this.shadowRoot?.querySelectorAll<HTMLInputElement>('.actionsbox input').forEach((el) => (el.value = ''));
+      this.shadowRoot?.querySelectorAll<HTMLInputElement>('.statusrow .actionsbox input').forEach((el) => (el.value = ''));
     });
   }
 

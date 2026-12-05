@@ -136,15 +136,27 @@ rooms:
     name: Living Room
 ```
 
+### Outdoor temperature for all rooms {#cluster-outdoor}
+
+One outdoor sensor for every room. Empty is `auto`: each room finds its own. Option: `sensors.outdoor`.
+
+A room's own `sensors.outdoor` wins over this one. Once you set one for all rooms, the editor lists the rooms that set their own, for example the ones it filled in from the entity registry (see below), and **Clear** removes a room's setting so it uses the one for all rooms. While it is `auto`, the list stays hidden, because those room settings are what makes a room's own outdoor sensor work. `false` shows as Off.
+
 ### Sensors per room {#cluster-sensors}
 
 Per-room `sensors` take the same settings as the dial (`auto`, `false`, an entity id, `{entity, name}` or a list for `energy` and `health`). The card detects sensors per unit at runtime only (device class, unit and translation key, see [Sensors](/sensors)).
 
-The visual editor reads the entity registry when it opens, like the dial editor, and writes the detected `outdoor`, `energy` and `cloud_limit` ids into the rooms' `sensors`, only where they differ from what the card finds by itself. That is how the header figures of integrations without translation keys, such as Daikin Onecta, appear without YAML. Reading the registry needs an administrator. For other users, or when you write the config by hand, set those sensors per room.
+In the editor, **Sensors per room** lists every shown room with the roles it sets itself. **Change** opens the same Sensors section as the dial, searched on that room's device. A role the room does not set shows the value of the settings for all rooms. Changing it makes it the room's own: a list for `energy` or `health` starts from the inherited sensors, so none is lost. Switching an inherited role off and on again goes back to the setting for all rooms.
+
+The visual editor reads the entity registry when it opens, like the dial editor, and writes the detected `outdoor`, `energy`, `cloud_limit` and `valve` ids into the rooms' `sensors`, only where they differ from what the card finds by itself. The room then says what was found in the registry. That is how the header figures of integrations without translation keys, such as Daikin Onecta, appear without YAML. Reading the registry needs an administrator. For other users, or when you write the config by hand, set those sensors per room.
 
 The energy total in the header is left out when not every configured energy sensor resolves, so a partial sum is never shown as the total.
 
-The editor does not have fields for sensors and controls of the cluster. It says they are set in YAML and apply to every room.
+Other `sensors` for all rooms, such as humidity and energy, stay YAML-only: one device's sensor would rarely be right for every room.
+
+### Controls for all rooms {#cluster-controls}
+
+Modes on the cards and the fan, swing and preset switches, for every room. The editor offers what at least one room supports and says how many of the climate rooms have it, for example `Heat: 2 of 3 rooms`. Each room shows only what its own unit supports, so an entry one room lacks does no harm. Modes in YAML that no room offers are kept when you change the others. Option: `controls`.
 
 ### History button {#cluster-history}
 

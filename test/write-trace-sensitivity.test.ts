@@ -28,6 +28,10 @@ vi.mock('../src/cards/shared/writer', async (importOriginal) => {
       });
     }
 
+    adopt(hass: never): void {
+      this.hass = hass;
+    }
+
     /** Seconds, as the cards set it. */
     get delay(): number {
       return this.schedule.ms / 1000;
@@ -98,7 +102,8 @@ const CHECKS: Record<string, (d: Divergence) => void> = {
     expect(d.logs!.expected).toEqual({ t: 3500, log: 'Liquid Climate: service call failed (Rate limit reached)' });
     expect(d.logs!.actual).not.toBeNull();
     expect(d.states!.expected).toEqual(state(3500, 'climate.keuken_airco', {}, false, false, 'Rate limit reached', 'Heating, 21.0° inside'));
-    expect(d.states!.actual).toMatchObject({ t: 3500, state: { local: { temperature: 20 }, error: 'Rate limit reached' } });
+    // liquid-core 0.8.0 shows its fixed text for every failure; Liquid Climate maps the rate limit to its own.
+    expect(d.states!.actual).toMatchObject({ t: 3500, state: { local: { temperature: 20 }, error: 'Command failed' } });
   },
   // D-2 (3): `sending` goes false when the first of two overlapping sends settles (4000); the plain writer waits for the last.
   d2_overlapping_sends: (d) => {
@@ -127,17 +132,17 @@ const CHECKS: Record<string, (d: Divergence) => void> = {
     expect(d.calls!.actual).toMatchObject({ call: { service: 'set_hvac_mode', data: { hvac_mode: 'heat' } } });
     expect(d.states).not.toBeNull();
   },
-  // Log text (D-2).
+  // Log text (D-2), and the error text: liquid-core 0.8.0 always shows 'Command failed'.
   error_and_clear: (d) => {
     expect(d.calls).toBeNull();
-    expect(d.states).toBeNull();
+    expect(d.states!.actual).toMatchObject({ state: { error: 'Command failed' } });
     expect(d.logs!.expected).toEqual({ t: 1500, log: 'Liquid Climate: service call failed (Rate limit reached)' });
     expect(d.logs!.actual).not.toBeNull();
   },
-  // Log text (D-2).
+  // Log text (D-2), and the error text: liquid-core 0.8.0 always shows 'Command failed'.
   cluster_announce_failing: (d) => {
     expect(d.calls).toBeNull();
-    expect(d.states).toBeNull();
+    expect(d.states).not.toBeNull();
     expect(d.logs!.expected).toEqual({ t: 2500, log: 'Liquid Climate: service call failed ({"code":"unknown_error"})' });
     expect(d.logs!.actual).not.toBeNull();
   },

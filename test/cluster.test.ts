@@ -5,6 +5,7 @@ import { compactRoom, normalizeClusterConfig, pruneClusterConfig, type ClusterCo
 import { migrateConfig } from '../src/migrate';
 import { areaOf, clusterGroups } from '../src/cards/cluster/grouping';
 import { clusterSummary, type RoomModel } from '../src/cards/cluster/model';
+import { LOCALES } from '../src/i18n';
 import { forgetModes } from '../src/cards/shared/writer';
 import { hassNeedsRender } from '../src/cards/shared/render-gate';
 import { LiquidClimateCluster } from '../src/cards/cluster/liquid-climate-cluster';
@@ -507,6 +508,28 @@ describe('cluster card fixes', () => {
     const { card } = setup({ entities: [K] });
     await card.updateComplete;
     expect($(card, '.sr[role=alert]')).not.toBeNull();
+  });
+
+  it('each room writer maps its own failure: a rate limit in one room does not colour another', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { f } = home();
+    const hass = makeHass(f, '°C', (_d, _s, data) =>
+      Promise.reject(new Error((data as { entity_id: string }).entity_id === K ? 'Rate limit reached' : 'Device exploded')),
+    );
+    hass.areas = structuredClone(AREAS);
+    hass.floors = structuredClone(FLOORS);
+    hass.language = 'nl';
+    const card = document.createElement('liquid-climate-cluster') as unknown as AnyEl;
+    card.setConfig({ type: 'custom:liquid-climate-cluster', entities: [K, S] });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+    const writerOf = (id: string) => card._leases.get(id).current;
+    writerOf(K).setMode('cool');
+    writerOf(S).setMode('dry');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(writerOf(K).error).toBe(LOCALES.nl['common.rateLimited']);
+    expect(writerOf(S).error).toBe(LOCALES.nl['common.commandFailed']);
   });
 
   it('a warning footer has no title and wraps; other footers carry the full text as title', async () => {

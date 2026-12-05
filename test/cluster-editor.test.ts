@@ -199,7 +199,7 @@ describe('cluster editor a11y and copy (E4)', () => {
     const group = $(ed, '.rooms[role=group]')!;
     expect(text($(ed, `#${group.getAttribute('aria-labelledby')}`))).toBe('Rooms');
     const body = text($(ed, '.body'));
-    expect(body).toContain('Sensor and control options are set in YAML and apply to every room.');
+    expect(body).toContain('Other sensors for all rooms, such as humidity and energy, are set in YAML. Set them per room above.');
     expect(body).not.toContain('Units');
     expect(body).not.toContain('Pick');
     expect(radio(ed, 'Choose')).toBeTruthy();
@@ -228,5 +228,221 @@ describe('cluster config (E5)', () => {
   it('stamps cluster configs through their own step table', () => {
     expect(migrateConfig({ type: 'custom:liquid-climate-cluster' }).config_version).toBe(1);
     expect(migrateConfig({ type: 'custom:liquid-climate-cluster', config_version: 1 })).toEqual({ type: 'custom:liquid-climate-cluster', config_version: 1 });
+  });
+});
+
+describe('cluster editor controls for all rooms (piece E)', () => {
+  const rooms = [K, 'climate.no_fan', 'climate.no_swing'];
+  const chip = (ed: AnyEl, label: string) => $$(ed, 'button.pill').find((b) => text(b) === label) as HTMLButtonElement | undefined;
+  const sw = (ed: AnyEl, label: string) => $(ed, `button.sw[aria-label="${label}"]`) as HTMLButtonElement;
+
+  it('offers the union of the rooms with an n of m rooms note where not every room has it', async () => {
+    const { ed } = editor({ entities: rooms });
+    await settle(ed);
+    expect(text($(ed, '.body'))).toContain('Controls for all rooms');
+    // Heat: Keuken and no_fan; Cool: Keuken and no_swing; Off: all three, so no note.
+    expect(chip(ed, 'Heat')).toBeTruthy();
+    expect(chip(ed, 'Dry')).toBeTruthy();
+    expect(chip(ed, 'Auto (not recommended)')).toBeUndefined();
+    const hints = $$(ed, '.hint').map(text);
+    expect(hints).toContain('Heat: 2 of 3 rooms');
+    expect(hints).toContain('Cool: 2 of 3 rooms');
+    expect(hints.some((h) => h.startsWith('Off:'))).toBe(false);
+    // Fan: Keuken and no_swing support it; swing and presets only Keuken.
+    expect(text(sw(ed, 'Fan ring').parentElement!.querySelector('.hint'))).toBe('2 of 3 rooms');
+    expect(text(sw(ed, 'Vertical swing').parentElement!.querySelector('.hint'))).toBe('1 of 3 rooms');
+    expect(text(sw(ed, 'Presets').parentElement!.querySelector('.hint'))).toBe('1 of 3 rooms');
+    expect(sw(ed, 'Presets').disabled).toBe(false);
+  });
+
+  it('keeps modes set in YAML that no room offers when another mode is toggled', async () => {
+    const { ed, last } = editor({ entities: rooms, controls: { modes: ['heat', 'auto'] } });
+    await settle(ed);
+    chip(ed, 'Cool')!.click();
+    expect((last().controls as { modes: string[] }).modes).toEqual(['heat', 'cool', 'auto']);
+    await settle(ed);
+    chip(ed, 'Heat')!.click();
+    expect((last().controls as { modes: string[] }).modes).toEqual(['cool', 'auto']);
+  });
+
+  it('writes a toggle for all rooms and has no status rows', async () => {
+    const { ed, last } = editor({ entities: rooms });
+    await settle(ed);
+    sw(ed, 'Presets').click();
+    expect((last().controls as { presets: boolean }).presets).toBe(false);
+    expect($(ed, 'button[aria-label="Remove status row"]')).toBeNull();
+    expect(text($(ed, '.body'))).not.toContain('Status rows');
+  });
+
+  it('keeps unknown YAML keys through an edit', async () => {
+    const { ed, last } = editor({ entities: rooms, grid_options: { columns: 12 }, visibility: [{ condition: 'user' }] });
+    await settle(ed);
+    chip(ed, 'Dry')!.click();
+    expect(last()).toMatchObject({ grid_options: { columns: 12 }, visibility: [{ condition: 'user' }] });
+  });
+});
+
+describe('cluster editor outdoor sensor for all rooms (piece E)', () => {
+  it('writes the outdoor sensor for all rooms', async () => {
+    const { ed, last } = editor({ entities: [K] });
+    await settle(ed);
+    const input = $(ed, 'input[aria-label="Outdoor temperature for all rooms"]') as HTMLInputElement;
+    input.value = 'sensor.garden';
+    input.dispatchEvent(new Event('change'));
+    expect((last().sensors as Record<string, unknown>).outdoor).toBe('sensor.garden');
+  });
+
+  it('lists the rooms that set their own outdoor sensor and clears one', async () => {
+    const { ed, last } = editor({
+      entities: [{ entity: K, sensors: { outdoor: 'sensor.mine', energy: 'sensor.e' } }, 'climate.no_fan'],
+      sensors: { outdoor: 'sensor.garden' },
+    });
+    await settle(ed);
+    const input = $(ed, 'input[aria-label="Outdoor temperature for all rooms"]') as HTMLInputElement;
+    expect(input.value).toBe('sensor.garden');
+    expect(text($(ed, '.body'))).toContain('These rooms set their own outdoor sensor, which wins over the one above.');
+    const clear = $$(ed, 'button[aria-label^="Clear the outdoor sensor of"]');
+    expect(clear).toHaveLength(1);
+    expect(text(clear[0].parentElement)).toContain('sensor.mine');
+    clear[0].click();
+    expect(last().entities).toEqual([{ entity: K, sensors: { energy: 'sensor.e' } }, 'climate.no_fan']);
+    expect((last().sensors as Record<string, unknown>).outdoor).toBe('sensor.garden');
+    await settle(ed);
+    expect($$(ed, 'button[aria-label^="Clear the outdoor sensor of"]')).toHaveLength(0);
+  });
+
+  it('does not list the outdoor sensors the registry filled in while the global setting is auto', async () => {
+    const { ed, last } = editor({}, { registry: true });
+    await settle(ed);
+    await settle(ed);
+    // They are written (they make a Daikin room work) and said, not listed as overrides.
+    expect((last().rooms as { entity: string; sensors?: Record<string, unknown> }[]).find((r) => r.entity === K)!.sensors!.outdoor).toBe('sensor.keuken_airco_buitentemperatuur');
+    expect($$(ed, 'button[aria-label^="Clear the outdoor sensor of"]')).toHaveLength(0);
+    expect($$(ed, '.hint').map(text).some((h) => h.startsWith('Found in the entity registry:') && h.includes('Outdoor temperature'))).toBe(true);
+  });
+
+  it('a cleared room outdoor sensor is not written back when the editor opens again (global sensor set)', async () => {
+    const first = editor({ sensors: { outdoor: 'sensor.garden' }, rooms: [{ entity: K, sensors: { outdoor: 'sensor.mine' } }] }, { registry: true });
+    await settle(first.ed);
+    $$(first.ed, 'button[aria-label^="Clear the outdoor sensor of"]')[0].click();
+    await settle(first.ed);
+    const saved = first.last();
+    expect((saved.rooms as { entity: string; sensors?: Record<string, unknown> }[]).find((r) => r.entity === K)?.sensors?.outdoor).toBeUndefined();
+    first.ed.remove();
+    const again = editor(saved, { registry: true });
+    await settle(again.ed);
+    await settle(again.ed);
+    expect(JSON.stringify(again.out)).not.toContain('sensor.keuken_airco_buitentemperatuur');
+    expect($$(again.ed, 'button[aria-label^="Clear the outdoor sensor of"]')).toHaveLength(0);
+  });
+
+  it('shows an outdoor sensor that is off as Off and keeps it off when the input stays empty', async () => {
+    const { ed, out } = editor({ sensors: { outdoor: false } });
+    await settle(ed);
+    const input = $(ed, 'input[aria-label="Outdoor temperature for all rooms"]') as HTMLInputElement;
+    expect(input.placeholder).toBe('Off');
+    input.value = '';
+    input.dispatchEvent(new Event('change'));
+    expect(out).toEqual([]);
+  });
+});
+
+describe('cluster editor sensors per room (piece E)', () => {
+  const list = ['binary_sensor.h1', 'sensor.h2'];
+  /** Opens the Sensors section of a room in Sensors per room. */
+  async function openRoom(ed: AnyEl, name: string) {
+    ($(ed, `button[aria-label^="Change the sensors of ${name}"]`) as HTMLButtonElement).click();
+    await settle(ed);
+  }
+  const sensorRow = (ed: AnyEl, name: string) => {
+    const row = $$(ed, '.override .row').find((r) => text(r.querySelector('.name')) === name)!;
+    return {
+      row,
+      change: [...row.querySelectorAll('button')].find((b) => text(b) === 'Change') as HTMLButtonElement,
+      sw: row.querySelector('button.sw') as HTMLButtonElement,
+    };
+  };
+
+  it('shows a summary per room: own roles or the settings for all rooms', async () => {
+    const { ed } = editor({ entities: [{ entity: K, sensors: { humidity: false } }, 'climate.no_fan'] });
+    await settle(ed);
+    const hints = $$(ed, '.hint').map(text);
+    expect(hints).toContain('Own: Humidity');
+    expect(hints).toContain('Uses the settings for all rooms');
+  });
+
+  it('edits a room override with the room entity, leaving the cluster setting alone', async () => {
+    const { ed, last } = editor({ entities: [K, 'climate.no_fan'] });
+    await settle(ed);
+    await openRoom(ed, 'Keuken');
+    expect(text($(ed, '.override'))).toContain('Keuken Airco');
+    const humidity = sensorRow(ed, 'Humidity');
+    humidity.change.click();
+    await settle(ed);
+    const input = $(ed, '.override input[aria-label="Humidity entity"]') as HTMLInputElement;
+    input.value = 'sensor.room_humidity';
+    input.dispatchEvent(new Event('change'));
+    expect(last().entities).toEqual([{ entity: K, sensors: { humidity: 'sensor.room_humidity' } }, 'climate.no_fan']);
+    expect(last().sensors).toBeUndefined();
+  });
+
+  it('shows an inherited list with a hint and seeds the room override from it on add', async () => {
+    const { ed, last } = editor({ entities: [K], sensors: { health: list } });
+    await settle(ed);
+    await openRoom(ed, 'Keuken');
+    const row = sensorRow(ed, 'Unit health');
+    expect(text(row.row)).toContain('Using: binary_sensor.h1, sensor.h2, from the settings for all rooms');
+    row.change.click();
+    await settle(ed);
+    expect(text($(ed, '.override'))).toContain("A change here makes it this room's own, starting from these sensors.");
+    expect([1, 2].map((n) => ($(ed, `input[aria-label="Unit health entity ${n}"]`) as HTMLInputElement).value)).toEqual(list);
+    const add = $(ed, '#lc-add-health') as HTMLInputElement;
+    add.value = 'sensor.h3';
+    add.dispatchEvent(new Event('change'));
+    expect(last().entities).toEqual([{ entity: K, sensors: { health: [...list, 'sensor.h3'] } }]);
+    expect((last().sensors as Record<string, unknown>).health).toEqual(list);
+  });
+
+  it('passes the room own settings: off and on again goes back to inheriting, also after a setConfig echo', async () => {
+    const { ed, last } = editor({ rooms: [], sensors: { health: list } });
+    await settle(ed);
+    await openRoom(ed, 'Keuken');
+    sensorRow(ed, 'Unit health').sw.click();
+    const rooms = () => last().rooms as { entity: string; sensors?: Record<string, unknown> }[] | undefined;
+    expect(rooms()!.find((r) => r.entity === K)!.sensors).toEqual({ health: false });
+    // Home Assistant sends the saved config back.
+    ed.setConfig(last());
+    await settle(ed);
+    sensorRow(ed, 'Unit health').sw.click();
+    expect(rooms()?.some((r) => r.entity === K) ?? false).toBe(false);
+    expect((last().sensors as Record<string, unknown>).health).toEqual(list);
+  });
+
+  it('a room inheriting off that is switched on and off and on again goes back to inheriting', async () => {
+    const { ed, last } = editor({ rooms: [], sensors: { health: false } });
+    await settle(ed);
+    await openRoom(ed, 'Keuken');
+    const rooms = () => last().rooms as { entity: string; sensors?: Record<string, unknown> }[] | undefined;
+    sensorRow(ed, 'Unit health').sw.click();
+    expect(rooms()!.find((r) => r.entity === K)!.sensors).toEqual({ health: 'auto' });
+    ed.setConfig(last());
+    await settle(ed);
+    sensorRow(ed, 'Unit health').sw.click();
+    expect(rooms()!.find((r) => r.entity === K)!.sensors).toEqual({ health: false });
+    ed.setConfig(last());
+    await settle(ed);
+    sensorRow(ed, 'Unit health').sw.click();
+    expect(rooms()?.some((r) => r.entity === K) ?? false).toBe(false);
+  });
+
+  it('a room own list switched off and on comes back as its own', async () => {
+    const own = ['sensor.mine1', 'sensor.mine2'];
+    const { ed, last } = editor({ entities: [{ entity: K, sensors: { health: own } }], sensors: { health: list } });
+    await settle(ed);
+    await openRoom(ed, 'Keuken');
+    sensorRow(ed, 'Unit health').sw.click();
+    await settle(ed);
+    sensorRow(ed, 'Unit health').sw.click();
+    expect(last().entities).toEqual([{ entity: K, sensors: { health: own } }]);
   });
 });

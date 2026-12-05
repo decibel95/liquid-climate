@@ -168,6 +168,10 @@ sensors:
     - sensor.unit_error_code
 ```
 
+### Energy and health lists {#dial-sensor-lists}
+
+Sensors tab. Energy today and unit health can use several sensors. **Change** on one of them shows the role's name, one row per sensor id with **Remove**, and an empty row with **Add sensor**. The name is written on the first sensor. With one sensor left the setting is a single id, with none left it is `auto` again. Switching a role off and on again while the editor is open brings back what was set, a list included.
+
 ### History button {#dial-history}
 
 Controls tab, after the climate options (every domain has it). A button next to the power button opens Home Assistant's history page for the entity, the same page the history link of Home Assistant's own cards opens. In a sheet, the sheet closes first. On by default. Option: `show_history`.
@@ -204,6 +208,10 @@ The dial, the tile, the badge, the cluster and any other Liquid Climate card on 
 ### Show sent value for {#dial-write-hold}
 
 Controls tab. After a change is sent, the dial keeps showing the value you set until the entity reports it back, at most this many seconds. A battery valve can take a while to report, and without the hold the dial would snap back to the old value. Choices: 10 s (default), 30 s, 60 s. Option: `write_hold`, in seconds up to 3600; `0` means no hold.
+
+### Other values {#dial-custom-seconds}
+
+Controls tab. Under the write delay and under the show sent value choices, a number field takes any value: 0 to 10 s for the write delay, 0 to 3600 s for the hold. A value that is not one of the choices shows as an extra selected choice, so a value set in YAML is never lost when you edit the card. A value above the range, such as a write delay of 20 in YAML, is kept as it is and shows as its own choice. A YAML value above the range stays as long as you do not type in the field; typing a number clamps it to the range, so a write delay of 20 becomes 10 and a hold of 5000 becomes 3600.
 
 ### Status rows {#dial-status-rows}
 

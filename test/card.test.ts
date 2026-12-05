@@ -8,6 +8,8 @@ import { detectSensors } from '../src/detect/roles';
 import { defaultConfig } from '../src/config';
 import { spinStyle } from '../src/ui/modes';
 import { Memo } from '../src/detect/cache';
+import { LOCALES } from '../src/i18n';
+import { acquireWriter, releaseWriter } from '../src/cards/shared/writer';
 
 const K = 'climate.keuken_airco';
 type AnyCard = HTMLElement & Record<string, any>;
@@ -389,6 +391,70 @@ describe('failed service call', () => {
     await vi.advanceTimersByTimeAsync(6100);
     await card.updateComplete;
     expect(card.shadowRoot!.querySelector('[role=alert]')).toBeNull();
+  });
+
+  // liquid-core never shows an error's own text; the rate limit is mapped to a string of ours.
+  it('shows the translated rate limit in the card language, any other failure as Command failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const [language, err, expected] of [
+      ['nl', new Error('Rate limit reached'), LOCALES.nl['common.rateLimited']],
+      ['nl', new Error('Daikin said 429 Too Many Requests'), LOCALES.nl['common.rateLimited']],
+      ['nl', new Error('Device exploded: secret detail'), LOCALES.nl['common.commandFailed']],
+      ['nl', new Error('HTTP 429'), LOCALES.nl['common.rateLimited']],
+      ['nl', new Error('Order 14290 failed'), LOCALES.nl['common.commandFailed']],
+      ['nl', { code: 'x', message: 'Rate limit exceeded' }, LOCALES.nl['common.rateLimited']],
+      ['nl', { code: 'unknown_error' }, LOCALES.nl['common.commandFailed']],
+    ] as const) {
+      const { card, hass } = setup(K, {}, allFixtures, () => Promise.reject(err));
+      card.hass = { ...hass, language };
+      await card.updateComplete;
+      card._queue.set({ temperature: 22 });
+      await vi.advanceTimersByTimeAsync(1500);
+      await card.updateComplete;
+      const text = card.shadowRoot!.querySelector('[role=alert]')?.textContent ?? '';
+      expect(text).toContain(expected);
+      expect(text).not.toContain('secret detail');
+      document.body.innerHTML = '';
+      await vi.advanceTimersByTimeAsync(6100);
+    }
+  });
+});
+
+describe('writer error mapping', () => {
+  const nl = (hass: HomeAssistant): HomeAssistant => ({ ...hass, language: 'nl' });
+
+  async function failWith(svc: HomeAssistant['callService'], via: 'adopt' | 'observe') {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const hass = nl(makeHass(mergeFixtures(allFixtures), '°C', svc));
+    const writer = acquireWriter(K);
+    if (via === 'adopt') writer.adopt(hass);
+    else writer.observe(hass);
+    writer.setMode('cool');
+    await vi.advanceTimersByTimeAsync(1500);
+    const error = writer.error;
+    releaseWriter(writer);
+    return error;
+  }
+
+  it('maps a rate limit after adopt, before any observe', async () => {
+    expect(await failWith(() => Promise.reject(new Error('Rate limit reached')), 'adopt')).toBe(LOCALES.nl['common.rateLimited']);
+  });
+
+  it('records a synchronous throw from callService and still reports the failure', async () => {
+    const throwing = () => {
+      throw new Error('Too many requests');
+    };
+    expect(await failWith(throwing as unknown as HomeAssistant['callService'], 'observe')).toBe(LOCALES.nl['common.rateLimited']);
+    expect(await failWith(throwing as unknown as HomeAssistant['callService'], 'adopt')).toBe(LOCALES.nl['common.rateLimited']);
+  });
+
+  it('maps a websocket-shaped rejection by its message', async () => {
+    expect(await failWith(() => Promise.reject({ code: 'x', message: 'Rate limit exceeded' }), 'observe')).toBe(LOCALES.nl['common.rateLimited']);
+  });
+
+  it('matches a bare 429 but not a number that merely contains it', async () => {
+    expect(await failWith(() => Promise.reject(new Error('HTTP 429')), 'observe')).toBe(LOCALES.nl['common.rateLimited']);
+    expect(await failWith(() => Promise.reject(new Error('Order 14290 failed')), 'observe')).toBe(LOCALES.nl['common.commandFailed']);
   });
 });
 

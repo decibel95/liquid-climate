@@ -46,6 +46,11 @@ On light glass the amber, red and fan colours are drawn darker so they stay read
 | `sensors.health` | `auto` | As on the dial: `auto`, `false` or entity ids |
 | `sensors.window` | `auto` | `auto`, `false` or an entity id. The device's window contact pauses the badge when `pause_entity` is not set |
 | `sensors.battery` | `auto` | `auto`, `false` or an entity id. A low battery shows as Battery low |
+| `sensors.humidity`, `sensors.outdoor`, `sensors.energy`, `sensors.cloud_limit`, `sensors.valve` | `auto` | As on the dial: `auto`, `false`, an entity id or (energy) a list. Used by the dial sheet |
+| `controls` | | `modes`, `fan`, `swing`, `swing_horizontal` and `presets` of the dial sheet, as on the dial |
+| `status_entities` | | Status rows of the dial sheet, as on the dial |
+| `write_delay` | `1.5` | Seconds the dial sheet waits before sending a change. `0` sends at once |
+| `write_hold` | `10` | Seconds the dial sheet shows a sent value while the device has not reported it |
 | `look` | | `glass`, `blur` and `motion`. `motion: minimal` stops the dot pulsing |
 | `config_version` | `1` | Written by the editor |
 
@@ -93,6 +98,26 @@ Choices: More info (`more-info`, the default), Open dial (`sheet`), Nothing (`no
 A button next to the power button of the dial in the sheet opens Home Assistant's history page for the entity. The sheet closes first. On by default. Option: `show_history`.
 
 The switch only has effect when Tap action is Open dial (`tap_action: sheet`). With the default, More info, there is no dial and no button.
+
+### Sensors {#badge-sensors}
+
+The sensors found on the device, as in the dial editor, with health, window and battery first. The badge itself reads those three; the others go to the dial sheet. Energy and unit health take a list of sensors, see [Energy and health lists](/cards/dial#dial-sensor-lists). Change sets an entity and a name, the switch hides a sensor. Options: `sensors.*`. See [Sensors](/sensors).
+
+### Controls {#badge-controls}
+
+Modes on the dial sheet and the fan, swing and preset switches. They only matter when Tap action is Open dial. Option: `controls`.
+
+### Status rows {#badge-status-rows}
+
+Extra entities shown as rows in the dial sheet. Option: `status_entities`.
+
+### Write delay {#badge-write-delay}
+
+Seconds the dial sheet waits after a change before it sends. Pick a preset or type any value from 0 to 10, see [Other values](/cards/dial#dial-custom-seconds). Option: `write_delay`.
+
+### Show sent value for {#badge-write-hold}
+
+Seconds a sent value stays on the dial sheet while a slow device has not reported it back. Pick a preset or type any value from 0 to 3600, see [Other values](/cards/dial#dial-custom-seconds). Option: `write_hold`.
 
 ### Look {#badge-look}
 

@@ -294,7 +294,7 @@ function makeWorld(dark: boolean) {
   hass.localize = () => '';
   hass.formatEntityState = formatEntityState;
   hass.themes = { darkMode: dark } as HomeAssistant['themes'];
-  hass.user = { is_admin: true };
+  hass.user = { id: 'demo-user', is_admin: true };
   hass.callWS = (async (msg: Record<string, unknown>) => {
     pendingWS++;
     try {
