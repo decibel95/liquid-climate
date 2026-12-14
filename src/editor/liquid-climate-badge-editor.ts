@@ -1,5 +1,4 @@
 import { html, nothing, type TemplateResult } from 'lit';
-import { customElement } from 'lit/decorators.js';
 import { domainOf } from '../domain';
 import { defaultConfig, normalizeBadgeConfig, type BadgeConfig, type LiquidClimateConfig, type TapAction } from '../config';
 import { migrateConfig } from '../migrate';
@@ -8,7 +7,6 @@ import { LiquidClimateCardEditor } from './liquid-climate-card-editor';
 const PAUSE_DOMAINS = ['binary_sensor.', 'input_boolean.', 'switch.'];
 
 /** Badge editor: entity, name and room sensor from the dial editor, plus the badge options. */
-@customElement('liquid-climate-badge-editor')
 export class LiquidClimateBadgeEditor extends LiquidClimateCardEditor {
   protected override _card = 'badge';
 
@@ -85,6 +83,8 @@ export class LiquidClimateBadgeEditor extends LiquidClimateCardEditor {
     `;
   }
 }
+
+if (!customElements.get('liquid-climate-badge-editor')) customElements.define('liquid-climate-badge-editor', LiquidClimateBadgeEditor);
 
 declare global {
   interface HTMLElementTagNameMap {

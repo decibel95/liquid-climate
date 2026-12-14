@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, svg, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { badgeChrome } from '@decibel95/liquid-core';
 import { normalizeBadgeConfig, sheetConfig, type BadgeConfig } from '../../config';
 import { migrateConfig } from '../../migrate';
 import { Memo } from '../../detect/cache';
@@ -72,7 +73,6 @@ export function badgeState(hass: HomeAssistant, cfg: BadgeConfig, detection: Det
 }
 
 /** Glass status pill for a climate entity, usable as a view badge and as a card. */
-@customElement('liquid-climate-badge')
 export class LiquidClimateBadge extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   /** Set by HA while the badge is shown in the badge editor. */
@@ -168,103 +168,21 @@ export class LiquidClimateBadge extends LitElement {
     ></div>`;
   }
 
+  // liquid-core's badgeChrome draws the glass pill or circle, its icon and its text; the local sheet adds the ring
+  // colour, the focus ring and the attention dot.
   static override styles = [
     glassTokens,
+    badgeChrome,
     css`
-      :host {
-        display: inline-block;
-        max-width: 100%;
-      }
-      .wrap {
-        display: contents;
-      }
       .g-dark {
         --lc-ring: ${unsafeCSS(DOT_RING.dark)};
       }
       .g-light {
         --lc-ring: ${unsafeCSS(DOT_RING.light)};
       }
-      /* Sizes follow HA's own badge (ha-badge), through its theme tokens. */
-      .badge {
-        --_size: var(--ha-badge-size, 36px);
-        font: inherit;
-        font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        -webkit-font-smoothing: antialiased;
-        font-feature-settings: 'tnum' 1;
-        position: relative;
-        box-sizing: border-box;
-        height: var(--_size);
-        min-width: var(--_size);
-        margin: 0;
-        display: flex;
-        align-items: center;
-        color: var(--lc-fg);
-        background-color: var(--lc-bg);
-        backdrop-filter: blur(var(--lc-blur, var(--_blur, 22px))) saturate(180%);
-        -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur, 22px))) saturate(180%);
-        border: 1px solid var(--lc-edge);
-        border-radius: var(--ha-badge-border-radius, calc(var(--ha-badge-size, 36px) / 2));
-        box-shadow:
-          inset 0 1px 0 var(--lc-shine),
-          0 12px 28px -14px rgba(0, 0, 0, 0.6);
-        text-align: left;
-      }
-      button.badge {
-        cursor: pointer;
-      }
       button.badge:focus-visible {
         outline: 2px solid var(--lc-bright);
         outline-offset: 2px;
-      }
-      .pill {
-        max-width: 100%;
-        padding: 0 12px;
-        gap: var(--ha-space-2, 8px);
-      }
-      .round {
-        width: var(--_size);
-        padding: 0;
-        justify-content: center;
-      }
-      .ic {
-        flex: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--lc-bright);
-      }
-      .ic svg {
-        width: var(--ha-badge-icon-size, 18px);
-        height: var(--ha-badge-icon-size, 18px);
-      }
-      /* The tinted circle sits 4px inside the badge edge, like HA pulls its icon in. */
-      .pill .ic {
-        width: calc(var(--_size) - 8px);
-        height: calc(var(--_size) - 8px);
-        margin-inline-start: -8px;
-        border-radius: 50%;
-      }
-      .txt {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .n {
-        font-size: var(--ha-font-size-xs, 10px);
-        font-weight: var(--ha-font-weight-medium, 500);
-        line-height: 10px;
-        letter-spacing: 0.1px;
-        color: var(--lc-fg2);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .v {
-        font-size: var(--ha-badge-font-size, var(--ha-font-size-s, 12px));
-        font-weight: var(--ha-font-weight-medium, 500);
-        line-height: var(--ha-line-height-condensed, 1.2);
-        letter-spacing: 0.1px;
-        white-space: nowrap;
       }
       .dot {
         position: absolute;
@@ -299,6 +217,8 @@ export class LiquidClimateBadge extends LitElement {
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-badge')) customElements.define('liquid-climate-badge', LiquidClimateBadge);
 
 declare global {
   interface HTMLElementTagNameMap {

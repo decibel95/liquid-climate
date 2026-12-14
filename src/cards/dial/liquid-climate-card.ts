@@ -1,5 +1,5 @@
 import { LitElement, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { normalizeConfig, type LiquidClimateConfig, type StatusItem } from '../../config';
@@ -70,7 +70,6 @@ interface Ctx {
   view: DialView;
 }
 
-@customElement('liquid-climate-card')
 export class LiquidClimateCard extends LitElement {
   static override styles = dialStyles;
 
@@ -767,7 +766,7 @@ export class LiquidClimateCard extends LitElement {
             `${view.mode}${big}${view.low}${view.high}`,
             html`<div class="big pop ${view.dual ? 'dual' : ''}">
               ${view.dual
-                ? html`<span>${nf(view.low!)}</span><span class="dash"></span><span>${nf(view.high!)}</span><span class="deg">°</span>`
+                ? html`<span>${nf(view.low!)}</span><span class="dash" aria-hidden="true"></span><span>${nf(view.high!)}</span><span class="deg">°</span>`
                 : html`<span>${big}</span>${on ? html`<span class="deg">${sym}</span>` : nothing}`}
             </div>`,
           )}
@@ -999,6 +998,8 @@ export class LiquidClimateCard extends LitElement {
     </div>`;
   }
 }
+
+if (!customElements.get('liquid-climate-card')) customElements.define('liquid-climate-card', LiquidClimateCard);
 
 declare global {
   interface HTMLElementTagNameMap {

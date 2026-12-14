@@ -225,7 +225,7 @@ Look tab. Glass, mode tint, blur and motion. Options: `look.glass`, `look.tint`,
 |---------|--------|
 | Glass | Auto (`theme`), Dark, Light |
 | Mode tint | 0 to 30 percent |
-| Blur | 8 to 60 px |
+| Blur | Presets 8, 30, 60 px or any whole number of 0 or more |
 | Motion | Rich, Subtle, Minimal |
 
 `prefers-reduced-motion` always turns the particle and spin animations off.

@@ -86,9 +86,11 @@ describe('dial history button', () => {
     expect(btn.getAttribute('aria-label')).toBe('History');
     expect(btn.querySelector('path')!.getAttribute('d')).toBe(ICONS.history);
     expect(btn.nextElementSibling!.matches('button.power')).toBe(true);
-    // Same size rule as the power button: no visual values of its own.
+    // Same size rule as the power button (liquid-core dialChrome .power): no visual values of its own.
     const css = (card.constructor as unknown as { styles: { cssText: string } }).styles.cssText;
-    expect(css).toMatch(/\.power,\s*\.history\s*\{\s*width: 44px;\s*height: 44px;/);
+    const rule = (sel: string) => new RegExp(`(?:^|\\n)\\s*\\${sel}\\s*\\{([^}]*)\\}`).exec(css)?.[1].replace(/\s+/g, ' ').trim();
+    expect(rule('.history')).toBe(rule('.power'));
+    expect(rule('.power')).toMatch(/^width: 44px; height: 44px;/);
   });
 
   it('lets a long title wrap instead of painting over the header buttons', () => {

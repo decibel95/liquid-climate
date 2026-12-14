@@ -1,0 +1,25 @@
+{
+  "level": 2,
+  "stack": "ts-vitest",
+  "test": "npm test",
+  "typecheck": "npm run typecheck",
+  "validate": null,
+  "mutation": {
+    "command": "npm run mutation -- --concurrency 2",
+    "scope": [
+      "src/cards/shared/writer.ts",
+      "src/cards/dial/write-queue.ts",
+      "src/cards/dial/capabilities.ts",
+      "src/detect/",
+      "src/config.ts",
+      "src/migrate.ts",
+      "src/domain.ts",
+      "src/cards/cluster/model.ts",
+      "src/cards/cluster/grouping.ts",
+      "src/ui/geometry.ts",
+      "src/ui/modes.ts"
+    ],
+    "break": 84
+  },
+  "notes": "Full mutation run: about 2h15 at --concurrency 2 on 4 cores (2701 mutants), start it detached; the GitHub workflow (only on changes to mutated code or tests, or by hand) runs it with Stryker's own concurrency. vitest.related is false in stryker.config.json because test/docs.test.ts globs docs/*.md with ?raw and Vitest's related-file analysis cannot parse those as JS. Static mutants (module-level constants, 139 ignored) are not measured. No runner errors. Scope is pure logic only; rendering, editors, i18n, the pixel suite and e2e are out of it. First score 84.30, break 84. 24 mutants have no coverage and 400 survive: no new tests were written in the setup piece."
+}

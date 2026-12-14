@@ -3,9 +3,19 @@
 All notable changes to Liquid Climate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- #region entries -->
-## 0.14.0
+## 0.15.0
 
 The current version.
+
+### Changed
+- The blur setting in all the editors now has quick choices of 8, 30 and 60, plus a field where you can type any whole number from 0 up. Decimal commas are understood in languages that use them.
+- The shared Liquid design library (liquid-core) is updated to 0.9.0. After updating, reload the Home Assistant page in your browser. In the Home Assistant phone app, close the app fully and open it again, or clear its frontend cache in the app settings.
+
+### Fixed
+- When Liquid Climate is loaded twice on a dashboard, for example because the resource was added a second time, the second copy no longer causes an error. The first copy keeps working.
+- In right-to-left languages, the text in the badge and the rows of the menus now line up from the right.
+
+## 0.14.0
 
 ### Added
 - The dial editor has more to set. In Sensors, energy today and unit health take a list of sensors, with Add sensor and Remove. In Controls, the write delay and the time a sent value stays on screen take any number of seconds, not only the presets.

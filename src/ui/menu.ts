@@ -1,4 +1,5 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { menuStyles as coreMenuStyles } from '@decibel95/liquid-core';
 import { callEntityService, type RowCalls } from '../cards/shared/service';
 import { hasMenu, type StatusItem } from '../config';
 import { t } from '../i18n';
@@ -279,7 +280,12 @@ export function handleMenuKey(e: KeyboardEvent, wrap: HTMLElement, close: () => 
   items[next].focus();
 }
 
+/**
+ * The sheet menu: liquid-core's menuStyles (panel, group, head, rows with hover, selected pill, label, check and focus
+ * ring), then the rules only Liquid Climate draws (status rows that open, scenes, scripts, switches, footer, errors).
+ */
 export const menuStyles = css`
+  ${coreMenuStyles}
   .status .srow {
     border-bottom: 1px solid var(--lc-line2);
   }
@@ -329,20 +335,9 @@ export const menuStyles = css`
     min-height: 0;
     overflow: hidden;
   }
+  /* The panel's space below it in the status list (core menuStyles leaves the panel spacing to the card). */
   .mpanel {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 6px;
     margin-bottom: 12px;
-    border-radius: 16px;
-    background: var(--lc-menu-panel);
-    box-shadow: inset 0 0 0 1px var(--lc-btn-edge);
-  }
-  .mgroup {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
   }
   .vh {
     position: absolute;
@@ -356,12 +351,6 @@ export const menuStyles = css`
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-  .mhead {
-    padding: 6px 10px 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--lc-menu-head);
   }
   .mrow {
     display: flex;
@@ -411,49 +400,10 @@ export const menuStyles = css`
     border-radius: 50%;
     background: currentColor;
   }
-  .mitem {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 44px;
-    padding: 8px 10px;
-    border: none;
-    border-radius: 12px;
-    background: none;
-    font: inherit;
-    font-size: 13px;
-    color: var(--lc-fg);
-    text-align: left;
-    cursor: pointer;
-  }
-  @media (hover: hover) {
-    .mitem:hover:not([aria-disabled='true']) {
-      background: var(--lc-menu-hover);
-    }
-  }
-  .mitem[aria-disabled='true'] {
-    cursor: default;
-  }
   /* Busy keeps full-contrast text; a ring and the cursor show it. */
   .mitem[aria-busy='true'] {
     cursor: progress;
     box-shadow: inset 0 0 0 1px var(--lc-menu-edge);
-  }
-  .mitem[role='radio'][aria-checked='true'] {
-    background: var(--lc-menu-pill-on);
-    box-shadow: inset 0 0 0 1px var(--lc-btn-on-edge);
-  }
-  /* A long name wraps to two lines, then ellipsizes; the full name is in the title. */
-  .mlabel {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow-wrap: anywhere;
   }
   .mhint {
     flex: none;
@@ -463,18 +413,6 @@ export const menuStyles = css`
   }
   .mitem .mhint {
     padding: 0;
-  }
-  .mcheck {
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    visibility: hidden;
-  }
-  .mitem[aria-checked='true'] .mcheck {
-    visibility: visible;
   }
   .mtrack {
     flex: none;
@@ -530,10 +468,6 @@ export const menuStyles = css`
     padding: 0;
     margin-top: -6px;
     overflow: hidden;
-  }
-  .mitem:focus-visible {
-    outline: 2px solid var(--lc-bright);
-    outline-offset: -2px;
   }
   .m-minimal .mwrap,
   .m-minimal .mwrap *,

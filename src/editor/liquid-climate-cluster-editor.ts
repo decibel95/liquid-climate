@@ -1,5 +1,5 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { state } from 'lit/decorators.js';
 import {
   clusterSource,
   compactRoom,
@@ -58,7 +58,6 @@ interface Row {
  * shared write delay and look. The cluster config sits in the dial editor's `_config` slot so
  * its look and write delay sections work unchanged; `_fire` saves it the cluster way.
  */
-@customElement('liquid-climate-cluster-editor')
 export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
   protected override _card = 'cluster';
   @state() private _open: string | null = null;
@@ -625,6 +624,8 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-cluster-editor')) customElements.define('liquid-climate-cluster-editor', LiquidClimateClusterEditor);
 
 declare global {
   interface HTMLElementTagNameMap {

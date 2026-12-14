@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
@@ -137,7 +137,6 @@ interface SensorRow {
   value: string;
 }
 
-@customElement('liquid-climate-card-editor')
 export class LiquidClimateCardEditor extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   @state() protected _config?: LiquidClimateConfig;
@@ -989,7 +988,7 @@ export class LiquidClimateCardEditor extends LitElement {
   // ---- Look ------------------------------------------------------------
 
   protected _look(cfg: LiquidClimateConfig) {
-    return lookFields(cfg.look, this._tCore, (patch) => this._fire((c) => ({ ...c, look: { ...c.look, ...patch } })), { tint: true });
+    return lookFields(cfg.look, this._tCore, (patch) => this._fire((c) => ({ ...c, look: { ...c.look, ...patch } })), { tint: true, lang: this.hass?.language });
   }
 
   /** What editorStyles (core) does not have: notes, rows, buttons, status rows and the footer. */
@@ -1161,6 +1160,8 @@ export class LiquidClimateCardEditor extends LitElement {
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-card-editor')) customElements.define('liquid-climate-card-editor', LiquidClimateCardEditor);
 
 declare global {
   interface HTMLElementTagNameMap {

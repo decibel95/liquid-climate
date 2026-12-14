@@ -56,7 +56,12 @@ export function powerOnModeOf(stateObj: HassEntity | undefined, last?: string | 
 /** The error each wrapped hass (see ClimateWriter.observe) saw a service call fail with. */
 const failures = new WeakMap<object, unknown>();
 
-/** HA reports a cloud rate limit (Daikin Onecta) as an error message; the card shows its own translated text. */
+/**
+ * HA reports a cloud rate limit (Daikin Onecta) as an error message; the card shows its own translated text. It reads
+ * the message, which liquid-core's errorCode(err) deliberately never does: its code (`home_assistant_error`, or `Error`
+ * for a plain Error) does not tell a rate limit from another failure, and is only what core logs. errorCode returns
+ * `unknown` for a value with neither a code nor an Error name. The message never reaches the card or the console.
+ */
 function isRateLimit(err: unknown): boolean {
   const text = err instanceof Error ? err.message : typeof (err as { message?: unknown })?.message === 'string' ? (err as { message: string }).message : '';
   return /rate[ _-]?limit|too many requests|\b429\b/i.test(text);
@@ -188,11 +193,6 @@ export class ClimateWriter extends EntityWriter<Optimistic, ServiceCall> {
   /** Another card still uses this writer: send what is pending now, ending every drag hold. */
   override sendPending(): void {
     this.flushNow();
-  }
-
-  /** Send what is pending now, ending any drag hold. */
-  override flushNow(): void {
-    super.flushNow();
   }
 }
 

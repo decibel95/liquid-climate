@@ -58,11 +58,33 @@ async function settle(el: AnyEl) {
   }
 }
 
-/** A deep copy with every `div.look` replaced by its children. */
+/**
+ * A deep copy with every `div.look` replaced by its children. liquid-core 0.9.0 draws the blur as a preset number field
+ * (presets 8, 30, 60 and a text field) where 0.12.0 drew a range slider: that field is replaced by an empty
+ * `blur-field` element, and the 0.12.0 side of the comparison does the same (maskBlur), so the rest of the section
+ * stays compared byte for byte. The new field has its own test (blurFieldProbe).
+ */
 function unwrapLook(el: Element): Element {
   const copy = el.cloneNode(true) as Element;
   for (const look of [...copy.querySelectorAll('div.look')]) look.replaceWith(...look.childNodes);
+  for (const blur of [...copy.querySelectorAll('div.field[data-preset-number]')]) {
+    const stub = document.createElement('blur-field');
+    blur.replaceWith(stub);
+  }
   return copy;
+}
+
+/** The recorded 0.12.0 lines with the blur slider field replaced by the same `blur-field` stub unwrapLook leaves. */
+export function maskBlur(recorded: string[]): string[] {
+  const at = recorded.findIndex((l) => l.includes('type="range"') && l.includes('min="8"'));
+  if (at < 0) return recorded;
+  let start = at;
+  while (start > 0 && !/^\s*<label class="field">/.test(recorded[start])) start--;
+  let end = at;
+  while (end < recorded.length - 1 && !/^\s*<\/label>/.test(recorded[end])) end++;
+  if (!/^\s*<label class="field">/.test(recorded[start]) || !/^\s*<\/label>/.test(recorded[end])) throw new Error('editor look: no label around the recorded blur slider');
+  const pad = recorded[start].match(/^\s*/)![0];
+  return [...recorded.slice(0, start), `${pad}<blur-field>`, `${pad}</blur-field>`, ...recorded.slice(end + 1)];
 }
 
 function serialize(el: Element, depth: number, out: string[]) {
@@ -204,6 +226,70 @@ function range(ed: AnyEl, label: string): HTMLInputElement {
   return input;
 }
 
+function blurInput(ed: AnyEl, label: string): HTMLInputElement {
+  const input = ed.shadowRoot!.querySelector<HTMLInputElement>(`div.field[data-preset-number] input[aria-label="${label}"]`);
+  if (!input) throw new Error(`editor look: no blur field ${label}`);
+  return input;
+}
+
+export interface BlurProbe {
+  presets: string[];
+  pressed: string[];
+  value: string;
+  label: string;
+  hint: string;
+  ariaLabel: string;
+  sent: (number | undefined)[];
+}
+
+/** What the blur field shows and sends in every editor and language (liquid-core 0.9.0 presetNumberField): editor -> language. */
+export async function blurFieldProbe(): Promise<Record<string, Record<string, BlurProbe>>> {
+  const out: Record<string, Record<string, BlurProbe>> = {};
+  for (const [editor, { tag, config }] of Object.entries(EDITORS) as [keyof typeof EDITORS, (typeof EDITORS)[keyof typeof EDITORS]][]) {
+    out[editor] = {};
+    for (const lang of LANGUAGES) {
+      const hass = hassFor(lang);
+      const { ed, sent } = await mountEditor(tag, config, hass);
+      if (editor === 'dial') await selectTab(ed, hass, 'editor.tabLook');
+      const name = t(hass, 'core.editor.blur');
+      const field = ed.shadowRoot!.querySelector('div.field[data-preset-number]')!;
+      const buttons = [...field.querySelectorAll<HTMLButtonElement>('.seg button')];
+      const input = blurInput(ed, name);
+      const shown = {
+        presets: buttons.map((b) => b.textContent!.trim()),
+        pressed: buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent!.trim()),
+        value: input.value,
+        label: field.querySelector('.lbl > span')!.textContent!.trim(),
+        hint: field.querySelector('.hint')!.textContent!.trim(),
+        ariaLabel: input.getAttribute('aria-label')!,
+      };
+      const blurs: (number | undefined)[] = [];
+      const type = async (text: string) => {
+        const before = sent.length;
+        blurInput(ed, name).value = text;
+        blurInput(ed, name).dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(ed);
+        blurs.push(sent.length > before ? (sent[sent.length - 1].look as { blur?: number } | undefined)?.blur : undefined);
+      };
+      buttons[2].click();
+      await settle(ed);
+      blurs.push((sent[sent.length - 1].look as { blur?: number }).blur);
+      await type('100');
+      await type('-5');
+      await type('12.6');
+      if (lang === 'nl') {
+        await type('40');
+        await type('12,6');
+      }
+      // Comma-language thousands grouping: one in English, one thousand in Dutch. Only the field's `lang` tells them apart.
+      await type('1.000');
+      out[editor][lang] = { ...shown, sent: blurs };
+    }
+  }
+  document.body.innerHTML = '';
+  return out;
+}
+
 /**
  * The handlers behind the Look controls and the History switch, in English: every glass and motion choice, the tint and
  * blur sliders, and the switch from on and from off, each on a fresh editor. A control wired to the wrong key shows
@@ -232,13 +318,17 @@ export async function editorHandlers(): Promise<Record<string, HandlerRecord[]>>
         await run(`${label(group)}: ${name}`, 'default', look, (e) => radios(e, label(group))[i].click());
       }
     }
-    for (const [key, value] of [['editor.tint', '20'], ['editor.blur', '45']] as const) {
-      await run(`${label(key)}: ${value}`, 'default', look, (e) => {
-        const input = range(e, label(key));
-        input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
+    await run(`${label('editor.tint')}: 20`, 'default', look, (e) => {
+      const input = range(e, label('editor.tint'));
+      input.value = '20';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // The blur is liquid-core 0.9.0's preset number field: the text field commits on change.
+    await run(`${label('editor.blur')}: 45`, 'default', look, (e) => {
+      const input = blurInput(e, label('editor.blur'));
+      input.value = '45';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     const historySwitch = (e: AnyEl) => historyButton(e, hass, editor).click();
     await run(`${label('editor.historyButton')}: from on`, 'default', controls, historySwitch);
     await run(`${label('editor.historyButton')}: from off`, 'changed', controls, historySwitch);

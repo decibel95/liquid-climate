@@ -1,39 +1,16 @@
 import { css } from 'lit';
+import { dialChrome } from '@decibel95/liquid-core';
 import { glassTokens } from '../../ui/glass-styles';
 import { menuStyles } from '../../ui/menu';
 
+/**
+ * The dial card: liquid-core's dialChrome (glass card, header, power, mode buttons, chips, alert, unavailable text),
+ * then the rules only Liquid Climate draws (the arc dial and its parts, steps, info, status rows, focus rings, motion).
+ */
 export const dialStyles = css`
   ${glassTokens}
   ${menuStyles}
-
-  :host {
-    display: block;
-    --lc-radius-default: 40px;
-  }
-
-  .lc {
-    font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    font-feature-settings: 'tnum' 1;
-    position: relative;
-    box-sizing: border-box;
-    max-width: 444px;
-    margin: 0 auto;
-    padding: 22px;
-    border-radius: var(--lc-radius, var(--lc-radius-default));
-    color: var(--lc-fg);
-    background: var(--lc-bg);
-    backdrop-filter: blur(var(--lc-blur, var(--_blur))) saturate(170%);
-    -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur))) saturate(170%);
-    border: 1px solid var(--lc-edge);
-    box-shadow:
-      inset 0 1px 0 var(--lc-shine),
-      var(--lc-drop, 0 40px 80px -24px rgba(0, 0, 0, 0.45));
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    overflow: hidden;
-  }
+  ${dialChrome}
 
   .glow {
     position: absolute;
@@ -61,68 +38,18 @@ export const dialStyles = css`
       opacity 0.9s ease;
   }
 
+  /* A long name without spaces wraps instead of widening the card (not in dialChrome h2). */
   h2 {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
     overflow-wrap: anywhere;
   }
 
-  button {
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    margin: 0;
-    border: 1px solid var(--lc-btn-edge);
-    background: var(--lc-btn);
-  }
   button:focus-visible,
   .dial:focus-visible {
     outline: 2px solid var(--lc-bright);
     outline-offset: 2px;
   }
-  button:disabled {
-    cursor: default;
-  }
-  .press {
-    transition:
-      transform 0.28s cubic-bezier(0.3, 1.7, 0.5, 1),
-      background-color 0.5s ease,
-      border-color 0.5s ease;
-  }
-  .press:active:not(:disabled) {
-    transform: scale(0.93);
-  }
 
-  header {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  header .titles {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  header .sub {
-    font-size: 13px;
-    color: var(--lc-fg2);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  header .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-  }
-  .power,
+  /* The history button takes the size of dialChrome's .power. */
   .history {
     width: 44px;
     height: 44px;
@@ -359,72 +286,6 @@ export const dialStyles = css`
     opacity: 0.3;
   }
 
-  .modes {
-    position: relative;
-    display: grid;
-    gap: 6px;
-  }
-  .mode {
-    height: 60px;
-    border-radius: 18px;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    min-width: 0;
-  }
-  .mode span {
-    font-size: 11px;
-    font-weight: 500;
-    max-width: 100%;
-    min-width: 0;
-    padding: 0 2px;
-    box-sizing: border-box;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .chips {
-    position: relative;
-    display: grid;
-    gap: 6px;
-  }
-  .chip {
-    height: 52px;
-    border-radius: 16px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    text-align: left;
-    min-width: 0;
-  }
-  .chip .txt {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-  .chip .k {
-    font-size: 11px;
-    color: var(--lc-fg3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .chip .v {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .chip svg {
-    flex: none;
-    opacity: 0.85;
-  }
   .osc {
     animation: lcOsc 1.6s ease-in-out infinite;
     transform-origin: center;
@@ -479,15 +340,6 @@ export const dialStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .alert {
-    position: relative;
-    border-radius: 14px;
-    background: rgba(248, 113, 113, 0.16);
-    border: 1px solid rgba(248, 113, 113, 0.45);
-    padding: 9px 12px;
-    font-size: 13px;
   }
 
   .alert.battery {
@@ -571,12 +423,6 @@ export const dialStyles = css`
     opacity: 0.5;
   }
 
-  .unavailable {
-    padding: 24px;
-    text-align: center;
-    color: var(--lc-fg2);
-  }
-
   :host([data-paused]) .pt,
   :host([data-paused]) .spin,
   :host([data-paused]) .osc,
@@ -613,7 +459,6 @@ export const dialStyles = css`
     .pop {
       animation: none;
     }
-    .press,
     .tint {
       transition: none;
     }

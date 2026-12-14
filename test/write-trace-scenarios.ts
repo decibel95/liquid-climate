@@ -6,6 +6,7 @@
 // writer and text state (`state`) whenever it changed since the last one, sampled after every action, every 100 ms
 // tick and every change the probed writer announces to its listeners (so a change undone within a tick still shows).
 import { vi } from 'vitest';
+import { errorCode } from '@decibel95/liquid-core';
 import '../src/index';
 import { forgetModes, writerRefs } from '../src/cards/shared/writer';
 import { R_TEMP, fractionToAngle, pt, valueToFraction } from '../src/ui/geometry';
@@ -67,6 +68,14 @@ class Rig {
   probe: () => any = () => undefined;
   private calls = 0;
   private last = '';
+  /** The errors failing replies rejected with, in the order they failed; one is taken per logged line (see log). */
+  private failed: unknown[] = [];
+  /** A logged line that did not end with the code of the error injected for it; thrown after the run (see runScenario). */
+  mismatch?: string;
+  /** How many injected failures no logged line took, for runScenario. */
+  get unlogged() {
+    return this.failed.length;
+  }
   /** The probed writer this rig listens to, so every changed() of it is sampled, not only the ticks. */
   private watched?: any;
   private unwatch?: () => void;
@@ -90,12 +99,31 @@ class Rig {
     const r = this.replies[n];
     if (!r) return Promise.resolve();
     const err = r.fail === 'message' ? new Error('Rate limit reached') : r.fail === 'plain' ? { code: 'unknown_error' } : undefined;
-    if (!r.ms) return err ? Promise.reject(err) : Promise.resolve();
-    return new Promise((resolve, reject) => setTimeout(() => (err ? reject(err) : resolve()), r.ms));
+    if (!r.ms) {
+      if (err) this.failed.push(err);
+      return err ? Promise.reject(err) : Promise.resolve();
+    }
+    return new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (!err) return resolve();
+        this.failed.push(err);
+        reject(err);
+      }, r.ms),
+    );
   }
 
   log(args: unknown[]) {
-    const [first, err] = args;
+    let [first, err] = args;
+    // liquid-core 0.9 logs one fixed line with the error code, no error object ("... service call failed (unknown)"). The
+    // 0.12.0 fixtures record the error text, so the line is put back into that shape from the error this rig injected:
+    // the trace still checks when and how often the writer logs, the text change is the core privacy fix.
+    if (args.length === 1 && typeof first === 'string' && this.failed.length) {
+      const injected = this.failed.shift();
+      const suffix = ` (${errorCode(injected)})`;
+      if (first.endsWith(suffix)) first = first.slice(0, -suffix.length);
+      else this.mismatch ??= `write trace: logged line "${first}" does not end with ${suffix}`;
+      err = injected;
+    }
     this.trace.push({ t: this.now(), log: `${String(first)}${err instanceof Error ? ` (${err.message})` : err ? ` (${JSON.stringify(err)})` : ''}` });
   }
 
@@ -624,6 +652,8 @@ export async function runScenario(name: string): Promise<Entry[]> {
     vi.clearAllTimers();
     vi.useRealTimers();
   }
+  if (rig.mismatch) throw new Error(rig.mismatch);
+  if (rig.unlogged) throw new Error(`write trace: ${rig.unlogged} injected failure(s) were never logged in ${name}`);
   for (const id of s.ids) if (writerRefs(id) !== 0) throw new Error(`write trace: ${id} still has a writer after ${name}`);
   return JSON.parse(JSON.stringify(rig.trace)) as Entry[];
 }

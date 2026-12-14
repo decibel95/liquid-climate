@@ -1,11 +1,12 @@
-import { LitElement, css, html, nothing, svg, unsafeCSS, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit';
+import { property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { clusterChrome } from '@decibel95/liquid-core';
 import { clusterSource, normalizeClusterConfig, roomDialConfig, type ClusterConfig } from '../../config';
 import { migrateConfig } from '../../migrate';
 import { Memo } from '../../detect/cache';
 import { runtimeDetection, type RuntimeDetection } from '../../detect/runtime';
-import { ROOM_FILL, resolveGlass } from '../../ui/glass';
+import { resolveGlass } from '../../ui/glass';
 import { glassTokens } from '../../ui/glass-styles';
 import { START, SWEEP, arcPath, fanSegments, fractionToAngle, litFanSegments, pt, valueToFraction } from '../../ui/geometry';
 import { ICONS, STATUS_COLORS, TINT, domainModeLabel, entityModeInfo, fanIntensity, rgba, spinSeconds, tone } from '../../ui/modes';
@@ -27,7 +28,6 @@ const R_SPIN = 154;
 /** Chevron on the strip's dial opener. */
 const CHEVRON = 'M9 6l6 6-6 6';
 
-@customElement('liquid-climate-cluster')
 export class LiquidClimateCluster extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   @state() private _config?: ClusterConfig;
@@ -440,94 +440,19 @@ export class LiquidClimateCluster extends LitElement {
     `;
   }
 
+  // liquid-core's clusterChrome draws the glass card, header, rooms, room values, strip, steps and modes; the local
+  // sheet adds what only Liquid Climate draws: the figures, floors, the mini dial and the range target.
   static override styles = [
     glassTokens,
+    clusterChrome,
     css`
-      :host {
-        display: block;
-        container-type: inline-size;
-      }
-      .g-dark {
-        --lc-room: ${unsafeCSS(ROOM_FILL.dark.rest)};
-        --lc-room-on: ${unsafeCSS(ROOM_FILL.dark.on)};
-        --lc-room-edge: ${unsafeCSS(ROOM_FILL.dark.edge)};
-        --lc-room-on-edge: ${unsafeCSS(ROOM_FILL.dark.onEdge)};
-      }
-      .g-light {
-        --lc-room: ${unsafeCSS(ROOM_FILL.light.rest)};
-        --lc-room-on: ${unsafeCSS(ROOM_FILL.light.on)};
-        --lc-room-edge: ${unsafeCSS(ROOM_FILL.light.edge)};
-        --lc-room-on-edge: ${unsafeCSS(ROOM_FILL.light.onEdge)};
-      }
-      .cluster {
-        font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        -webkit-font-smoothing: antialiased;
-        font-feature-settings: 'tnum' 1;
-        position: relative;
-        box-sizing: border-box;
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        border-radius: var(--lc-radius, 36px);
-        color: var(--lc-fg);
-        background: var(--lc-bg);
-        backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
-        -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
-        border: 1px solid var(--lc-edge);
-        box-shadow:
-          inset 0 1px 0 var(--lc-shine),
-          0 40px 80px -24px rgba(0, 0, 0, 0.65);
-      }
-      button {
-        font: inherit;
-        color: inherit;
-        cursor: pointer;
-        margin: 0;
-        border: 1px solid var(--lc-btn-edge);
-        background: var(--lc-btn);
-      }
       button:focus-visible {
         outline: 2px solid var(--lc-bright);
         outline-offset: 2px;
       }
-      button:disabled {
-        cursor: default;
-      }
-      .press {
-        transition:
-          transform 0.3s cubic-bezier(0.3, 1.7, 0.5, 1),
-          background-color 0.5s ease,
-          border-color 0.5s ease;
-      }
-      .press:active:not(:disabled):not([aria-disabled='true']) {
-        transform: scale(0.96);
-      }
-      header {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 6px 16px;
-        flex-wrap: wrap;
-      }
-      .title {
-        display: flex;
-        align-items: baseline;
-        gap: 12px;
-        min-width: 0;
-      }
-      h2 {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 600;
-        letter-spacing: -0.02em;
-      }
-      .sum,
       .figs {
         font-size: 13px;
         color: var(--lc-fg2);
-      }
-      .figs {
         display: flex;
         flex-wrap: wrap;
         gap: 4px 22px;
@@ -544,58 +469,6 @@ export class LiquidClimateCluster extends LitElement {
         font-size: 12px;
         font-weight: 500;
         color: var(--lc-fg2);
-      }
-      /* Narrow: compact rooms in a horizontal scroller. The vertical padding keeps focus rings unclipped. */
-      .rooms {
-        display: flex;
-        gap: 10px;
-        overflow-x: auto;
-        scroll-snap-type: x mandatory;
-        overscroll-behavior-x: contain;
-        scrollbar-width: none;
-        margin: -6px -16px;
-        padding: 6px 16px;
-        scroll-padding: 0 16px;
-      }
-      .rooms::-webkit-scrollbar {
-        display: none;
-      }
-      .room {
-        /* The next room peeks in, so the row reads as scrollable. */
-        flex: 0 0 min(158px, 42cqw);
-        scroll-snap-align: start;
-        box-sizing: border-box;
-        min-width: 0;
-        border-radius: 22px;
-        padding: 12px;
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 4px;
-        text-align: left;
-        background: var(--lc-room);
-        border-color: var(--lc-room-edge);
-      }
-      .room.sel {
-        background: var(--lc-room-on);
-        border-color: var(--lc-room-on-edge);
-      }
-      .rhead {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .rname {
-        font-size: 15px;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .ricon {
-        display: flex;
-        flex: none;
       }
       .mini {
         position: relative;
@@ -662,25 +535,9 @@ export class LiquidClimateCluster extends LitElement {
         justify-content: center;
         padding-bottom: 4px;
       }
-      .tline {
-        display: flex;
-        align-items: flex-start;
-      }
-      .big {
-        font-size: 34px;
-        font-weight: 200;
-        letter-spacing: -0.04em;
-        line-height: 1;
-      }
       .tline.range .big {
         font-size: 18px;
         font-weight: 300;
-      }
-      .deg {
-        font-size: 15px;
-        font-weight: 300;
-        margin-top: 3px;
-        color: var(--lc-fg2);
       }
       .inside {
         font-size: 12px;
@@ -692,135 +549,6 @@ export class LiquidClimateCluster extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .foot {
-        font-size: 12px;
-        color: var(--lc-fg3);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .foot.warn,
-      .sverb.warn {
-        color: var(--lc-warn);
-      }
-      /* Error codes stay visible: up to two lines instead of an ellipsis. */
-      .foot.warn {
-        white-space: normal;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
-      }
-      .empty {
-        margin: 0;
-        font-size: 13px;
-        color: var(--lc-fg2);
-      }
-      /* Name and steppers on one row, the modes below; from 720px all on one row (see below). */
-      .strip {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'who steps' 'modes modes';
-        align-items: center;
-        gap: 12px 16px;
-        border-top: 1px solid var(--lc-line);
-        padding-top: 14px;
-      }
-      .strip.nomodes {
-        grid-template-areas: 'who steps';
-      }
-      .who {
-        grid-area: who;
-        min-width: 0;
-        min-height: 44px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 0 8px;
-        margin-left: -8px;
-        border: none;
-        background: none;
-        text-align: left;
-        border-radius: 12px;
-        transition: background-color 0.3s ease;
-      }
-      @media (hover: hover) {
-        .who:hover {
-          background: var(--lc-btn);
-        }
-      }
-      .who:focus-visible {
-        background: var(--lc-btn);
-      }
-      .wtext {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .chev {
-        display: flex;
-        flex: none;
-        color: var(--lc-fg2);
-      }
-      .sname {
-        font-size: 15px;
-        font-weight: 600;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .sverb {
-        font-size: 12px;
-        color: var(--lc-fg3);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .modes {
-        grid-area: modes;
-        min-width: 0;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      .mode {
-        width: 44px;
-        height: 44px;
-        border-radius: 14px;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .steps {
-        grid-area: steps;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .step {
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      /* aria-disabled, not disabled: the button keeps focus and _step ignores the click. */
-      .step[aria-disabled='true'] {
-        opacity: 0.3;
-        cursor: default;
-      }
-      .target {
-        width: 66px;
-        text-align: center;
-        font-size: 24px;
-        font-weight: 300;
-        letter-spacing: -0.03em;
-        white-space: nowrap;
-      }
       .target.range {
         width: auto;
         min-height: 44px;
@@ -828,85 +556,21 @@ export class LiquidClimateCluster extends LitElement {
         border-radius: 22px;
         font-size: 20px;
       }
-      .sr {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: -1px;
-        padding: 0;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-        border: 0;
-      }
-      /* Medium: two columns of full rooms. */
       @container (min-width: 440px) {
-        .cluster {
-          padding: 20px;
-        }
-        .rooms {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-          overflow: visible;
-          margin: 0;
-          padding: 0;
-        }
-        .room {
-          border-radius: 26px;
-          padding: 14px;
-        }
-        .big {
-          font-size: 40px;
-        }
-        .deg {
-          font-size: 17px;
-        }
         .tline.range .big {
           font-size: 22px;
-        }
-      }
-      /* Wide: three columns, the strip on one row like the board; many modes wrap inside their cell. */
-      @container (min-width: 720px) {
-        .cluster {
-          padding: 24px;
-          gap: 18px;
-        }
-        .rooms {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-        .room {
-          padding: 16px;
-        }
-        .big {
-          font-size: 44px;
-        }
-        .deg {
-          font-size: 18px;
-          margin-top: 4px;
-        }
-        .strip,
-        .strip.nomodes {
-          grid-template-columns: minmax(96px, 150px) minmax(0, 1fr) auto;
-          grid-template-areas: 'who modes steps';
-          padding-top: 16px;
-        }
-        .steps {
-          gap: 8px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
         .spin {
           animation: none;
         }
-        .press,
-        .who {
-          transition: none;
-        }
       }
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-cluster')) customElements.define('liquid-climate-cluster', LiquidClimateCluster);
 
 declare global {
   interface HTMLElementTagNameMap {

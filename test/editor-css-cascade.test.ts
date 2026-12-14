@@ -132,13 +132,22 @@ async function renders(): Promise<{ label: string; ed: AnyEl; klass: { styles?: 
 }
 
 describe('editor CSS cascade: editorStyles plus the rest', () => {
-  it('the editor sheet is the 0.12.0 sheet plus .look, and editorStyles keeps the 0.12.0 order', () => {
+  it('the editor sheet is the 0.12.0 sheet plus .look and the liquid-core 0.9.0 changes, and editorStyles keeps the 0.12.0 order', () => {
     const frozen: string[] = (frozenSheet as { rules: string[] }).rules;
     const own = stylesOf(LiquidClimateCardEditor).map((r) => r.text);
-    expect([...own].sort()).toEqual([...frozen, '.look{display:contents}'].sort());
+    // liquid-core 0.9.0 editorStyles: the .tabs row scrolls sideways (two rules change), and these selectors are new.
+    const changed = ['.tabs', '.tabs button'];
+    const added = ['.chip', '.chip svg', '.chip.on', '.chips', '.combo', '.combo input', '.combo:focus-within', '.ipanel', '.ipanel .pscroll', '.prow', '.prow svg', '.prow.on', '.tabs button:focus-visible', '.tabs::-webkit-scrollbar', '.vline', '.vline svg', 'textarea', 'textarea.bad', 'textarea:focus-visible'];
+    const selectorOf = (text: string) => text.slice(0, text.lastIndexOf('{'));
+    const kept = frozen.filter((r) => !changed.includes(selectorOf(r)));
+    expect(frozen.length - kept.length).toBe(changed.length);
+    const fromCore09 = own.filter((r) => ![...kept, '.look{display:contents}'].includes(r));
+    expect(fromCore09.map(selectorOf).sort()).toEqual([...changed, ...added].sort());
+    expect([...own].sort()).toEqual([...kept, '.look{display:contents}', ...fromCore09].sort());
+    // Order: the rules that did not change keep the 0.12.0 order.
     let at = -1;
-    for (const r of core.filter((r) => r.selector !== '.look')) {
-      const next = frozen.indexOf(r.text, at + 1);
+    for (const r of core.filter((r) => r.selector !== '.look' && kept.includes(r.text))) {
+      const next = kept.indexOf(r.text, at + 1);
       expect(next, r.text).toBeGreaterThan(at);
       at = next;
     }

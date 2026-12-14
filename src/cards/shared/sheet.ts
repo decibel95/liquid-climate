@@ -1,6 +1,5 @@
 import { LiquidSheetBase } from '@decibel95/liquid-core/sheet';
 import { css } from 'lit';
-import { customElement } from 'lit/decorators.js';
 import type { LiquidClimateConfig } from '../../config';
 import { t } from '../../i18n';
 import '../dial/liquid-climate-card';
@@ -15,7 +14,6 @@ import type { LiquidClimateCard } from '../dial/liquid-climate-card';
  * The sheet itself lives in liquid-core; this class supplies the dial. It never sets
  * `historyEntityId`: the dial has its own history button, which closes the sheet first.
  */
-@customElement('liquid-climate-sheet')
 export class LiquidClimateSheet extends LiquidSheetBase<LiquidClimateConfig> {
   constructor() {
     super();
@@ -50,6 +48,8 @@ export class LiquidClimateSheet extends LiquidSheetBase<LiquidClimateConfig> {
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-sheet')) customElements.define('liquid-climate-sheet', LiquidClimateSheet);
 
 declare global {
   interface HTMLElementTagNameMap {

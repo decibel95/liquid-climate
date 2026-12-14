@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIQUID_FONT_FAMILY, LIQUID_FONT_STYLE_ID, LIQUID_FONT_UNICODE_RANGE, ensureLiquidFont } from '@decibel95/liquid-core';
+import { LiquidClimateBadge } from '../src/cards/badge/liquid-climate-badge';
+import { LiquidClimateCluster } from '../src/cards/cluster/liquid-climate-cluster';
+import { dialStyles } from '../src/cards/dial/styles';
+import { LiquidClimateTile } from '../src/cards/tile/liquid-climate-tile';
 
 // The font file the build ships: liquid-core's own fonts/liquid-inter.woff2, read from the installed package.
 const FONT_SHA256 = 'ec9d62021ca5940db5f5b700613aebf24d379039553795447cd407cd35b253d7';
@@ -13,6 +17,7 @@ const CORE_RANGE =
 const CORE_CSS =
   "@font-face { font-family: 'Liquid Inter'; src: url(\"https://example.test/hacsfiles/liquid-home/liquid-inter.woff2\") format('woff2'); " +
   `font-weight: 200 600; font-style: normal; font-display: swap; unicode-range: ${CORE_RANGE}; }`;
+const cssOf = (styles: unknown): string => [styles].flat(5).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
 const STACK = "'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 // The project has no Node typings (tsconfig types: []), so Node modules are loaded through typed shims.
@@ -109,19 +114,20 @@ describe('ensureLiquidFont', () => {
 });
 
 describe('font stack', () => {
-  it("every font-family in src starts with 'Liquid Inter', then the 0.11.1 stack", () => {
+  it("no font-family in src: the card roots take liquid-core's stack ('Liquid Inter', then the 0.11.1 stack) from its chrome", () => {
     const files = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const found = Object.entries(files).flatMap(([file, src]) =>
-      [...src.matchAll(/font-family:\s*([^;`]+);/g)].map((m) => [file, m[1].trim()]),
-    );
-    // The four card roots: dial, tile, badge, cluster. The face itself is written by liquid-core, not by src.
-    const stacks = found;
-    expect(stacks.map(([file]) => file).sort()).toEqual([
-      '../src/cards/badge/liquid-climate-badge.ts',
-      '../src/cards/cluster/liquid-climate-cluster.ts',
-      '../src/cards/dial/styles.ts',
-      '../src/cards/tile/liquid-climate-tile.ts',
-    ]);
-    for (const [, stack] of stacks) expect(stack).toBe(STACK);
+    const found = Object.entries(files).flatMap(([file, src]) => [...src.matchAll(/font-family:\s*([^;`]+);/g)].map((m) => [file, m[1].trim()]));
+    expect(found).toEqual([]);
+    // The four card roots: dial, tile, badge, cluster, each drawn by a liquid-core chrome sheet.
+    const roots: [string, string][] = [
+      [dialStyles.cssText, '.lc'],
+      [cssOf(LiquidClimateTile.styles), '.tile'],
+      [cssOf(LiquidClimateBadge.styles), '.badge'],
+      [cssOf(LiquidClimateCluster.styles), '.cluster'],
+    ];
+    for (const [css, root] of roots) {
+      const stacks = [...css.matchAll(/([^{}]+)\{[^}]*font-family:\s*([^;]+);/g)].map((m) => [m[1].replace(/\/\*[^]*?\*\//g, '').trim(), m[2].trim()]);
+      expect(stacks, root).toEqual([[root, STACK]]);
+    }
   });
 });

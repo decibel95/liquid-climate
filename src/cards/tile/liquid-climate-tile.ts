@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { tileChrome } from '@decibel95/liquid-core';
 import { normalizeTileConfig, sheetConfig, type TileConfig } from '../../config';
 import { migrateConfig } from '../../migrate';
 import { resolveSensors, roomTemperatureOf } from '../../detect/resolve';
@@ -25,7 +26,6 @@ interface Ctx {
   view: DialView;
 }
 
-@customElement('liquid-climate-tile')
 export class LiquidClimateTile extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   @state() private _config?: TileConfig;
@@ -247,136 +247,15 @@ export class LiquidClimateTile extends LitElement {
     `;
   }
 
+  // liquid-core's tileChrome draws the glass tile, power, body, steps and target; the local sheet adds the focus
+  // ring, the range target and the flicker of the heating icon.
   static override styles = [
     glassTokens,
+    tileChrome,
     css`
-      :host {
-        display: block;
-      }
-      .tile {
-        font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        -webkit-font-smoothing: antialiased;
-        font-feature-settings: 'tnum' 1;
-        position: relative;
-        box-sizing: border-box;
-        height: 96px;
-        padding: 0 12px 0 14px;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        border-radius: var(--lc-radius, 26px);
-        color: var(--lc-fg);
-        background: var(--lc-bg);
-        backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
-        -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
-        border: 1px solid var(--lc-edge);
-        box-shadow:
-          inset 0 1px 0 var(--lc-shine),
-          0 20px 40px -20px rgba(0, 0, 0, 0.6);
-      }
-      button {
-        font: inherit;
-        color: inherit;
-        cursor: pointer;
-        margin: 0;
-        border: 1px solid var(--lc-btn-edge);
-        background: var(--lc-btn);
-      }
       button:focus-visible {
         outline: 2px solid var(--lc-bright);
         outline-offset: 2px;
-      }
-      button:disabled {
-        cursor: default;
-      }
-      .press {
-        transition:
-          transform 0.3s cubic-bezier(0.3, 1.7, 0.5, 1),
-          background-color 0.5s ease,
-          border-color 0.5s ease;
-      }
-      .press:active:not(:disabled) {
-        transform: scale(0.9);
-      }
-      .power {
-        width: 50px;
-        height: 50px;
-        flex: none;
-        border-radius: 16px;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .power:disabled {
-        opacity: 0.5;
-      }
-      .body {
-        flex: 1 1 auto;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        padding: 0;
-        border: none;
-        background: none;
-        text-align: left;
-        border-radius: 8px;
-      }
-      .name {
-        font-size: 16px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .sub {
-        font-size: 13px;
-        color: var(--lc-fg2);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .sub.err {
-        color: var(--lc-warn);
-      }
-      .sr {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: -1px;
-        padding: 0;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-        border: 0;
-      }
-      .steps {
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        flex: none;
-      }
-      .step {
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        padding: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .step:disabled {
-        opacity: 0.3;
-      }
-      .target {
-        width: 64px;
-        text-align: center;
-        font-size: 24px;
-        font-weight: 300;
-        letter-spacing: -0.03em;
-        white-space: nowrap;
       }
       .target.range {
         width: auto;
@@ -405,13 +284,12 @@ export class LiquidClimateTile extends LitElement {
         .flick {
           animation: none;
         }
-        .press {
-          transition: none;
-        }
       }
     `,
   ];
 }
+
+if (!customElements.get('liquid-climate-tile')) customElements.define('liquid-climate-tile', LiquidClimateTile);
 
 declare global {
   interface HTMLElementTagNameMap {

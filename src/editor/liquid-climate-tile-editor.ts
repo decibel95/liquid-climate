@@ -1,12 +1,10 @@
 import { html, nothing, type TemplateResult } from 'lit';
-import { customElement } from 'lit/decorators.js';
 import { defaultConfig, normalizeTileConfig, type LiquidClimateConfig, type TapAction, type TileConfig } from '../config';
 import { domainOf } from '../domain';
 import { migrateConfig } from '../migrate';
 import { LiquidClimateCardEditor } from './liquid-climate-card-editor';
 
 /** Tile editor: the dial editor's setup, write delay and look, plus what a tap does. */
-@customElement('liquid-climate-tile-editor')
 export class LiquidClimateTileEditor extends LiquidClimateCardEditor {
   protected override _card = 'tile';
 
@@ -54,6 +52,8 @@ export class LiquidClimateTileEditor extends LiquidClimateCardEditor {
     `;
   }
 }
+
+if (!customElements.get('liquid-climate-tile-editor')) customElements.define('liquid-climate-tile-editor', LiquidClimateTileEditor);
 
 declare global {
   interface HTMLElementTagNameMap {
