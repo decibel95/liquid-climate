@@ -350,3 +350,25 @@ describe('review fixes: stash, disabled list panel, scoped row clearing, parsing
     expect(last().sensors?.health).toBeUndefined();
   });
 });
+
+describe('0.16.0 farewell notice', () => {
+  const MOVING = 'https://decibel95.github.io/liquid-home/getting-started#moving-from-climate';
+  const cases: [string, Record<string, unknown>][] = [
+    ['liquid-climate-card-editor', { type: 'custom:liquid-climate-card', entity: K }],
+    ['liquid-climate-tile-editor', { type: 'custom:liquid-climate-tile', entity: K }],
+    ['liquid-climate-badge-editor', { type: 'custom:liquid-climate-badge', entity: K }],
+    ['liquid-climate-cluster-editor', { type: 'custom:liquid-climate-cluster', source: 'auto' }],
+  ];
+  for (const [tag, config] of cases) {
+    it(`${tag} shows the moved notice first, with the moving guide link`, async () => {
+      const { ed } = await editor(tag, config);
+      const note = ed.shadowRoot!.firstElementChild as HTMLElement;
+      expect(note.className).toContain('note info');
+      expect(text(note)).toContain('moved to Liquid Home');
+      const a = note.querySelector('a')!;
+      expect(a.getAttribute('href')).toBe(MOVING);
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+  }
+});

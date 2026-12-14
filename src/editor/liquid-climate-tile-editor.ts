@@ -22,6 +22,7 @@ export class LiquidClimateTileEditor extends LiquidClimateCardEditor {
     const cfg = this._config as TileConfig | undefined;
     if (!cfg || !this.hass) return html``;
     return html`
+      ${this._moved()}
       <div class="body">
         ${this._head('entity', 'editor.tabSetup')}
         ${this._setup(cfg)}

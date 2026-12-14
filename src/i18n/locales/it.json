@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Scegli prima un'entità clima esistente nella scheda Impostazioni.",
     "limited": "Rilevamento limitato: il registro delle entità (id univoci) è leggibile solo dagli amministratori. I ruoli non determinabili restano vuoti; sceglili con Cambia.",
+    "movedNote": "Queste schede sono passate a Liquid Home. Installa Liquid Home da HACS e rimuovi la risorsa Liquid Climate. Le tue dashboard continuano a funzionare senza modifiche.",
+    "movedLink": "Come passare a Liquid Home",
     "foundOn": "Trovato su {name} e {n} dispositivi collegati",
     "using": "Usa: {ids}",
     "notFoundPick": "Non trovato, scegli un'entità con Cambia",

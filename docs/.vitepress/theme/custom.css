@@ -5,3 +5,32 @@
 html:not(.dark) .dark-only {
   display: none;
 }
+
+/* Site-wide notice: Liquid Climate has moved to Liquid Home. */
+.lc-moved {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 9px 16px;
+  line-height: 20px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-brand-soft);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+@media (min-width: 960px) {
+  :root {
+    --vp-layout-top-height: 40px;
+  }
+  .lc-moved {
+    height: 40px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.lc-moved a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+}

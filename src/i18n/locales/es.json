@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Elige primero una entidad de clima existente en la pestaña Ajustes.",
     "limited": "Detección limitada: el registro de entidades (ids únicos) solo lo pueden leer los administradores. Los roles que no se pueden determinar quedan vacíos; elígelos con Cambiar.",
+    "movedNote": "Estas tarjetas se han mudado a Liquid Home. Instala Liquid Home desde HACS y elimina el recurso de Liquid Climate. Tus paneles siguen funcionando sin cambios.",
+    "movedLink": "Cómo pasar a Liquid Home",
     "foundOn": "Encontrado en {name} y {n} dispositivos vinculados",
     "using": "Usa: {ids}",
     "notFoundPick": "No encontrado, elige una entidad con Cambiar",

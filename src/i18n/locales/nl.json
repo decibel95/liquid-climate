@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Kies eerst een bestaande klimaatentiteit op het tabblad Instellen.",
     "limited": "Beperkte detectie: het entiteitenregister (unieke id's) is alleen leesbaar voor beheerders. Rollen die niet vast te stellen zijn blijven leeg; kies ze met Wijzigen.",
+    "movedNote": "Deze kaarten zijn verhuisd naar Liquid Home. Installeer Liquid Home via HACS en verwijder de Liquid Climate-resource. Je dashboards blijven ongewijzigd werken.",
+    "movedLink": "Zo stap je over naar Liquid Home",
     "foundOn": "Gevonden op {name} en {n} gekoppelde apparaten",
     "using": "Gebruikt: {ids}",
     "notFoundPick": "Niet gevonden, kies een entiteit met Wijzigen",

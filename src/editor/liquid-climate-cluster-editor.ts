@@ -499,6 +499,7 @@ export class LiquidClimateClusterEditor extends LiquidClimateCardEditor {
           ? this._t('editor.noteFloor')
           : this._t('editor.noteAuto');
     return html`
+      ${this._moved()}
       <div class="body">
         <label class="field">
           <span class="lbl">${this._t('editor.clusterTitle')}</span>

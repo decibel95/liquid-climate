@@ -3,9 +3,18 @@
 All notable changes to Liquid Climate. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- #region entries -->
-## 0.15.0
+## 0.16.0
 
 The current version.
+
+This is the last Liquid Climate release.
+
+### Changed
+- The Liquid Climate cards now live in Liquid Home. The card types are the same (`liquid-climate-card`, `liquid-climate-tile`, `liquid-climate-badge` and `liquid-climate-cluster`), so your dashboards keep working unchanged.
+- To move: install Liquid Home from HACS, then remove the Liquid Climate resource and reload the browser. The guide is at https://decibel95.github.io/liquid-home/getting-started#moving-from-climate
+- All the card editors now show a notice about this at the top, with a link to the guide.
+
+## 0.15.0
 
 ### Changed
 - The blur setting in all the editors now has quick choices of 8, 30 and 60, plus a field where you can type any whole number from 0 up. Decimal commas are understood in languages that use them.

@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Pick an existing climate entity on the Setup tab first.",
     "limited": "Limited detection: the entity registry (unique ids) is only readable by administrators. Roles that cannot be settled stay empty; pick them with Change.",
+    "movedNote": "These cards have moved to Liquid Home. Install Liquid Home via HACS and remove the Liquid Climate resource. Your dashboards keep working unchanged.",
+    "movedLink": "How to move to Liquid Home",
     "foundOn": "Found on {name} and {n} linked devices",
     "using": "Using: {ids}",
     "notFoundPick": "Not found, pick an entity with Change",

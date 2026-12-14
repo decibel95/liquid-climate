@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Najpierw wybierz istniejącą encję klimatu na karcie Konfiguracja.",
     "limited": "Ograniczone wykrywanie: rejestr encji (unikalne identyfikatory) jest dostępny tylko dla administratorów. Nierozpoznane pola pozostaną puste, wybierz je przez Zmień.",
+    "movedNote": "Te karty przeniosły się do Liquid Home. Zainstaluj Liquid Home przez HACS i usuń zasób Liquid Climate. Twoje pulpity nadal działają bez zmian.",
+    "movedLink": "Jak przejść na Liquid Home",
     "foundOn": "Znaleziono na {name} i {n} połączonych urządzeniach",
     "using": "Używane: {ids}",
     "notFoundPick": "Nie znaleziono, wybierz encję przez Zmień",

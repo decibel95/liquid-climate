@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Choisissez d'abord une entité de climat existante dans l'onglet Réglages.",
     "limited": "Détection limitée : le registre des entités (identifiants uniques) n'est lisible que par les administrateurs. Les rôles indéterminés restent vides ; choisissez-les avec Modifier.",
+    "movedNote": "Ces cartes ont déménagé dans Liquid Home. Installez Liquid Home via HACS et supprimez la ressource Liquid Climate. Vos tableaux de bord continuent de fonctionner sans changement.",
+    "movedLink": "Comment passer à Liquid Home",
     "foundOn": "Trouvé sur {name} et {n} appareils liés",
     "using": "Utilise : {ids}",
     "notFoundPick": "Introuvable, choisissez une entité avec Modifier",

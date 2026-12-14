@@ -10,3 +10,6 @@ export const VERSION: string = typeof __LC_VERSION__ === 'string' ? __LC_VERSION
  * Public docs site on GitHub Pages; must match the URLs in .github/ISSUE_TEMPLATE/config.yml
  */
 export const DOCS_URL = 'https://decibel95.github.io/liquid-climate';
+
+/** Moving guide: the cards now live in Liquid Home (editor notice). */
+export const MOVING_URL = 'https://decibel95.github.io/liquid-home/getting-started#moving-from-climate';

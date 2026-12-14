@@ -29,6 +29,7 @@ export class LiquidClimateBadgeEditor extends LiquidClimateCardEditor {
     if (!cfg || !this.hass) return html``;
     const pauseIds = Object.keys(this.hass.states).filter((id) => PAUSE_DOMAINS.some((d) => id.startsWith(d)));
     return html`
+      ${this._moved()}
       <div class="body">
         ${this._head('entity', 'editor.tabSetup')}
         ${this._setup(cfg)}

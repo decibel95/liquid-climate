@@ -1,9 +1,6 @@
 name: Mutation
-# Runs on pushes to GitHub main that touch mutated code or tests, or by hand.
+# Runs by hand only (workflow_dispatch). Liquid Climate 0.16.0 is the last release, so there is no push trigger.
 on:
-  push:
-    branches: [main]
-    paths: ['src/**', 'test/**', 'stryker.config.json', 'vite.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json', '.github/workflows/mutation.yml']
   workflow_dispatch:
 concurrency:
   group: mutation-${{ github.ref }}

@@ -235,6 +235,8 @@
     "seconds": "{n} s",
     "pickFirst": "Wähle zuerst auf dem Tab Einrichtung eine vorhandene Klima-Entität.",
     "limited": "Eingeschränkte Erkennung: Das Entitätsregister (eindeutige IDs) ist nur für Administratoren lesbar. Rollen, die sich nicht bestimmen lassen, bleiben leer; wähle sie mit Ändern.",
+    "movedNote": "Diese Karten sind zu Liquid Home umgezogen. Installiere Liquid Home über HACS und entferne die Liquid-Climate-Ressource. Deine Dashboards funktionieren unverändert weiter.",
+    "movedLink": "So wechselst du zu Liquid Home",
     "foundOn": "Gefunden auf {name} und {n} verknüpften Geräten",
     "using": "Verwendet: {ids}",
     "notFoundPick": "Nicht gefunden, wähle eine Entität mit Ändern",

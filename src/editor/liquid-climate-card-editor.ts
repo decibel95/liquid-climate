@@ -28,7 +28,7 @@ import { MODES, modeLabel } from '../ui/modes';
 import { formatState } from '../ui/status';
 import { buildDiagnostics, copyText, diagnosticsText } from '../diagnostics';
 import { editorStyles, helpLink, lookFields } from '@decibel95/liquid-core';
-import { DOCS_URL } from '../const';
+import { DOCS_URL, MOVING_URL } from '../const';
 import { currentSensor, domainOf, isSupportedEntity, roleApplies } from '../domain';
 import { num, t, type Vars } from '../i18n';
 import type { HomeAssistant } from '../types';
@@ -239,10 +239,21 @@ export class LiquidClimateCardEditor extends LitElement {
     return memo.get(key, () => detectSensors(this.hass, entity, info));
   }
 
+  /** The notice at the top of every editor: these cards moved to Liquid Home. */
+  protected _moved(): TemplateResult {
+    return html`<div class="note info moved">
+      <span>
+        ${this._t('editor.movedNote')}
+        <a style="color: inherit; text-decoration: underline" href=${MOVING_URL} target="_blank" rel="noopener noreferrer">${this._t('editor.movedLink')}</a>
+      </span>
+    </div>`;
+  }
+
   protected override render(): TemplateResult {
     const cfg = this._config;
     if (!cfg || !this.hass) return html``;
     return html`
+      ${this._moved()}
       <div class="tabrow">
       <div class="tabs" role="tablist" aria-label=${this._t('editor.sections')}>
         ${TABS.map(

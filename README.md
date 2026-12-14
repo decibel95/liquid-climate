@@ -1,4 +1,20 @@
-# Liquid Climate
+# Liquid Climate has moved to Liquid Home
+
+All four climate cards (dial, tile, badge and cluster) now live in [Liquid Home](https://github.com/decibel95/liquid-home), with the same card types and element names. Liquid Climate 0.16.0 is the last release of this plugin.
+
+## Moving to Liquid Home
+
+1. Install Liquid Home. On Home Assistant 2026.11 and newer, open Settings, Marketplace, search for **Liquid Home** and install it (the dashboard resource is added for you). On older versions, search for **Liquid Home** in HACS and download it. If the search does not find it, add `https://github.com/decibel95/liquid-home` as a custom repository (category Dashboard) and install it from there.
+2. Remove the Liquid Climate resource: Settings, Dashboards, three dots, **Resources** (this only shows with advanced mode on, under your profile), delete the `liquid-climate.js` entry (or uninstall Liquid Climate in HACS or the Marketplace).
+3. Reload the browser.
+
+Your dashboards keep working unchanged: the card types (`custom:liquid-climate-card`, `custom:liquid-climate-tile`, `custom:liquid-climate-badge` and `custom:liquid-climate-cluster`) are the same in Liquid Home. The full guide is here: [Moving from Liquid Climate](https://decibel95.github.io/liquid-home/getting-started#moving-from-climate).
+
+---
+
+The rest of this page describes the legacy Liquid Climate plugin.
+
+## Liquid Climate (legacy)
 
 Liquid glass climate cards for Home Assistant: dial, tile, badge and cluster. They work with `climate`, `water_heater` and `humidifier` entities.
 
@@ -13,7 +29,9 @@ Liquid glass climate cards for Home Assistant: dial, tile, badge and cluster. Th
 Requires Home Assistant 2025.1 or newer.
 
 <!-- ha-marketplace:exclude-start -->
-## Install
+## Install (legacy plugin)
+
+New installs should use Liquid Home, see above. Only use these steps to keep the legacy plugin.
 
 [![Open in Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=decibel95&repository=liquid-climate&category=plugin)
 
@@ -37,24 +55,14 @@ entity: climate.living_room
 
 All options, device detection, theming, languages and troubleshooting: [decibel95.github.io/liquid-climate](https://decibel95.github.io/liquid-climate/).
 
-## On the roadmap
-
-What we are working on. Plans can change.
-
-- Device icons for climate devices.
-- History on the card faces.
-- Moving fully onto the shared liquid-core design library, so all Liquid cards look and feel the same (planned).
-
-Missing something? Feature requests and ideas are welcome: [open an issue](https://github.com/decibel95/liquid-climate/issues/new/choose).
-
 ## Liquid family
 
 <!-- When a new Liquid repo is created, add its row to this table in every Liquid README. -->
 
 | Project | What it is |
 | --- | --- |
-| **Liquid Climate** (this repo) | Glass cards for climate, water heater and humidifier entities (Home Assistant, HACS) |
-| [Liquid Home](https://github.com/decibel95/liquid-home) | Glass cards for lights, covers, fans, media players, sensors, devices, switches, locks, alarms, people, vacuums, numbers and selects (Home Assistant, HACS) |
+| **Liquid Climate** (this repo, legacy) | Glass cards for climate, water heater and humidifier entities. Moved to Liquid Home |
+| [Liquid Home](https://github.com/decibel95/liquid-home) | Glass cards for climate (the four Liquid Climate cards), lights, covers, fans, media players, sensors, devices, switches, locks, alarms, people, vacuums, numbers and selects (Home Assistant, HACS) |
 | [liquid-core](https://github.com/decibel95/liquid-core) | Shared design library behind the Liquid cards (npm) |
 
 ## License

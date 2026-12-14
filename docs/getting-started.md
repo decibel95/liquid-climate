@@ -1,5 +1,9 @@
 # Getting started {#getting-started}
 
+::: warning Liquid Climate has moved to Liquid Home
+All four climate cards now live in Liquid Home, with the same card types, so your dashboards keep working. Install Liquid Home from HACS and remove the Liquid Climate resource. See [Moving from Liquid Climate](https://decibel95.github.io/liquid-home/getting-started#moving-from-climate).
+:::
+
 ## Requirements {#requirements}
 
 - Home Assistant 2025.1 or newer.
