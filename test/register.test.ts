@@ -18,6 +18,14 @@ const TAGS = [
 const define = vi.spyOn(customElements, 'define');
 await import('../src/index');
 const defined = define.mock.calls.map(([tag]) => tag);
+
+// The second copy loads here at module level too, not inside a test: a module graph evaluated during a test counts as
+// that test's coverage, so Stryker would run every module-level (static) mutant of src/ instead of ignoring it.
+define.mockClear();
+vi.resetModules();
+const secondLoad = import('../src/index');
+await secondLoad.catch(() => undefined);
+const definedAgain = define.mock.calls.map(([tag]) => tag);
 afterAll(() => define.mockRestore());
 
 describe('custom elements', () => {
@@ -27,10 +35,8 @@ describe('custom elements', () => {
   });
 
   it('a second copy of the bundle defines nothing again and does not throw', async () => {
-    define.mockClear();
-    vi.resetModules();
-    await expect(import('../src/index')).resolves.toBeDefined();
-    expect(define).not.toHaveBeenCalled();
+    await expect(secondLoad).resolves.toBeDefined();
+    expect(definedAgain).toEqual([]);
     for (const tag of TAGS) expect(customElements.get(tag)).toBeDefined();
   });
 });
